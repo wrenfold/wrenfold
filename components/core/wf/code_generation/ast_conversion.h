@@ -105,9 +105,6 @@ class ast_form_visitor {
   ast::ast_element operator()(const custom_type& c, const argument& arg,
                               std::size_t element_index) const;
 
-  static ast::ast_element make_field_access_sequence(ast::ast_element prev, const custom_type& c,
-                                                     std::size_t element_index);
-
   std::size_t value_width_;
   function_signature signature_;
 
@@ -120,6 +117,9 @@ class ast_form_visitor {
   // Values for which we will make explicit declarations in the output code.
   std::unordered_set<ir::const_value_ptr> declared_values_;
 };
+
+// Construct a value by reading the registered fields of an existing custom object.
+construct_custom_type construct_from_fields(const custom_type& type, const ast_element& source);
 
 // Create function_definition from the intermediate representation:
 function_definition create_ast(const wf::control_flow_graph& ir,

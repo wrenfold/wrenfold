@@ -1021,6 +1021,24 @@ pub fn nested_custom_type_2<>(x: f64, y: f64, c: &crate::types::Circle) -> crate
 
 #[inline]
 #[allow(non_snake_case, clippy::unused_unit, clippy::collapsible_else_if, clippy::needless_late_init, clippy::neg_multiply, unused_variables, unused_parens)]
+pub fn return_custom_input<>(p: &crate::types::FancyAggregateType) -> crate::types::FancyAggregateType
+{
+  // Operation counts:
+  // total: 0
+  
+  crate::types::FancyAggregateType {
+    pt: crate::types::Point2d::new(p.pt.x(), p.pt.y()),
+    circle: crate::types::Circle {
+      center: crate::types::Point2d::new(p.circle.center.x(), p.circle.center.y()),
+      radius: p.circle.radius
+    },
+    matrix: nalgebra::SMatrix::<f64, 2, 1>::new(p.matrix[(0, 0)], p.matrix[(1, 0)]),
+    scalar: p.scalar
+  }
+}
+
+#[inline]
+#[allow(non_snake_case, clippy::unused_unit, clippy::collapsible_else_if, clippy::needless_late_init, clippy::neg_multiply, unused_variables, unused_parens)]
 pub fn external_function_call_1<>(x: f64, y: f64) -> f64
 {
   // Operation counts:
