@@ -47,6 +47,14 @@ def lookup_and_compute_inner_product(
     return first.x * second.x + first.y * second.y
 
 
+def keyword_arguments(ref: wf.FloatScalar, move: wf.Vector2):
+    return [
+        wf.OutputArg(ref + move[0], name="dyn"),
+        wf.OutputArg(StructType(move[1], ref), name="box"),
+        wf.OutputArg(move * ref, name="gen", is_optional=True),
+    ]
+
+
 class CustomCppGenerator(wf.CppGenerator):
     def format_call_external_function(self, element: ast.CallExternalFunction) -> str:
         """
@@ -97,6 +105,9 @@ def main(args: argparse.Namespace):
         code = generator.generate(definitions)
         code = generator.apply_preamble(code=code, namespace="gen")
     else:
+        definitions.append(
+            wf.transpile(wf.create_function_description(keyword_arguments, name="match"))
+        )
         code = CustomRustGenerator().generate(definitions)
         code = CustomRustGenerator.apply_preamble(code=code)
 

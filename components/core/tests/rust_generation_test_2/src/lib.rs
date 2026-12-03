@@ -28,6 +28,19 @@ pub mod types {
     }
 }
 
+#[test]
+fn test_keyword_arguments() {
+    let input = nalgebra::Vector2::new(3.0, 5.0);
+    let mut sum = 0.0;
+    let mut point = types::StructType { x: 0.0, y: 0.0 };
+    let mut scaled = nalgebra::Vector2::zeros();
+
+    generated::r#match(2.0, &input, &mut sum, &mut point, Some(&mut scaled));
+    assert_eq!(sum, 5.0);
+    assert_eq!((point.x, point.y), (5.0, 2.0));
+    assert_eq!(scaled, nalgebra::Vector2::new(6.0, 10.0));
+}
+
 #[cfg(test)]
 pub mod external {
     use crate::types::StructType;
