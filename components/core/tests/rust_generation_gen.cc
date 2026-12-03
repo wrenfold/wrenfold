@@ -67,8 +67,11 @@ class custom_rust_code_generator final : public rust_code_generator {
 
 int main() {
   using namespace wf;
-  const std::string code =
-      rust_code_generator::apply_preamble(generate_test_expressions(custom_rust_code_generator{}));
+  const custom_rust_code_generator generator{};
+  std::string code = generate_test_expressions(generator);
+  generate_func(
+      generator, code, [](scalar_expr x) { return 4 * signum(x); }, "scaled_signum", arg("x"));
+  code = rust_code_generator::apply_preamble(code);
 
   // Write in binary to stop windows from turning LF into CRLF.
   std::ofstream output{GENERATOR_OUTPUT_FILE, std::ios::binary | std::ios::out};

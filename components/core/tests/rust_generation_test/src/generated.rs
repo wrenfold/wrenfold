@@ -129,7 +129,7 @@ pub fn signum_test<>(x: f64) -> f64
   // total: 1
   
   let v00: f64 = x;
-  ((0.0f64 < v00) as i64 - (v00 < 0.0f64) as i64) as f64
+  (((0.0f64 < v00) as i64 - (v00 < 0.0f64) as i64)) as f64
 }
 
 #[inline]
@@ -1264,6 +1264,19 @@ where
     bar.set(0, 0, v000 + v001);
     bar.set(1, 0, v000 * v001);
   }
+}
+
+#[inline]
+#[allow(non_snake_case, clippy::unused_unit, clippy::collapsible_else_if, clippy::needless_late_init, clippy::neg_multiply, unused_variables, unused_parens)]
+pub fn scaled_signum<>(x: f64) -> f64
+{
+  // Operation counts:
+  // call: 1
+  // multiply: 1
+  // total: 2
+  
+  let v01: f64 = x;
+  (4i64 * ((0.0f64 < v01) as i64 - (v01 < 0.0f64) as i64)) as f64
 }
 
 
