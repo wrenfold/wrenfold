@@ -154,6 +154,13 @@ fn test_signum() {
 }
 
 #[test]
+fn test_scaled_signum() {
+    assert_eq!(-4.0, generated::scaled_signum(-2.0));
+    assert_eq!(0.0, generated::scaled_signum(0.0));
+    assert_eq!(4.0, generated::scaled_signum(2.0));
+}
+
+#[test]
 fn test_abs() {
     assert_eq!(0.0, generated::abs_test(0.0));
     assert_eq!(0.0, generated::abs_test(-0.0));

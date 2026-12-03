@@ -236,7 +236,7 @@ std::string rust_code_generator::operator()(const ast::call_std_function& x) con
     case std_math_function::log:
       return fmt::format("({}).ln()", make_view(x[0]));
     case std_math_function::signum:
-      return fmt::format("(0.0f64 < {arg}) as i64 - ({arg} < 0.0f64) as i64",
+      return fmt::format("((0.0f64 < {arg}) as i64 - ({arg} < 0.0f64) as i64)",
                          fmt::arg("arg", make_view(x[0])));
     case std_math_function::floor:
       return fmt::format("({}).floor() as i64", make_view(x[0]));
