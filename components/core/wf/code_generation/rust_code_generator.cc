@@ -3,6 +3,8 @@
 // For license information refer to accompanying LICENSE file.
 #include "wf/code_generation/rust_code_generator.h"
 
+#include <utility>
+
 #include "wf/code_generation/ast_visitor.h"
 #include "wf/utility/index_range.h"
 #include "wf/utility/overloaded_visit.h"
@@ -240,8 +242,23 @@ std::string rust_code_generator::operator()(const ast::call_std_function& x) con
                          fmt::arg("arg", make_view(x[0])));
     case std_math_function::floor:
       return fmt::format("({}).floor() as i64", make_view(x[0]));
+    case std_math_function::powi: {
+      if (const auto literal = ast::get_if<ast::integer_literal>(x[1]);
+          literal && std::in_range<std::int32_t>(literal->value)) {
+        return fmt::format("({}).powi(({}) as i32)", make_view(x[0]), make_view(x[1]));
+      }
+      return fmt::format(
+          "(match ({}, {}) {{\n"
+          "  (x, n) if i64::from(n as i32) == n => x.powi(n as i32),\n"
+          "  (x, n) => {{\n"
+          "    // Split off the low 10 bits so the even part is exactly representable as f64.\n"
+          "    let low = n % 1024;\n"
+          "    x.abs().powf((n - low) as f64) * x.powi(low as i32)\n"
+          "  }}\n"
+          "}})",
+          make_view(x[0]), make_view(x[1]));
+    }
     case std_math_function::atan2:
-    case std_math_function::powi:
     case std_math_function::powf:
       return fmt::format("({}).{}({})", make_view(x[0]),
                          string_from_standard_library_function(x.function), make_view(x[1]));

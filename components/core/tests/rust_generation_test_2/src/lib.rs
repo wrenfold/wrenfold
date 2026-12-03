@@ -5,6 +5,29 @@
 #[cfg(test)]
 mod generated;
 
+#[test]
+fn test_integer_powers() {
+    use generated::{integer_power, seventeenth_power, wide_odd_power};
+
+    assert_eq!(seventeenth_power(-2.0), -131072.0);
+    assert_eq!(wide_odd_power(-2.0), f64::NEG_INFINITY);
+    assert_eq!(integer_power(-2.0, -3), -0.125);
+    assert_eq!(integer_power(f64::NAN, 0), 1.0);
+    assert_eq!(integer_power(2.0, 1_i64 << 32), f64::INFINITY);
+    assert_eq!(integer_power(2.0, -(1_i64 << 32)), 0.0);
+    assert_eq!(integer_power(-1.0, i64::MAX), -1.0);
+    assert_eq!(integer_power(-1.0, i64::MIN), 1.0);
+    assert_eq!(integer_power(-0.0, i64::MIN + 1), f64::NEG_INFINITY);
+
+    let base = 1.0 + 2.0_f64.powi(-32);
+    let even = 1_i64 << 32;
+    approx::assert_relative_eq!(
+        integer_power(-base, even + 1),
+        -base.powf(even as f64) * base,
+        max_relative = 1e-14
+    );
+}
+
 #[cfg(test)]
 pub mod types {
     #[derive(Debug)]

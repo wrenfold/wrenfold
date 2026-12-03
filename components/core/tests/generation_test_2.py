@@ -47,6 +47,18 @@ def lookup_and_compute_inner_product(
     return first.x * second.x + first.y * second.y
 
 
+def integer_power(base: wf.FloatScalar, exponent: wf.IntScalar):
+    return base**exponent
+
+
+def seventeenth_power(base: wf.FloatScalar):
+    return base**17
+
+
+def wide_odd_power(base: wf.FloatScalar):
+    return base ** (2**53 + 1)
+
+
 class CustomCppGenerator(wf.CppGenerator):
     def format_call_external_function(self, element: ast.CallExternalFunction) -> str:
         """
@@ -97,6 +109,8 @@ def main(args: argparse.Namespace):
         code = generator.generate(definitions)
         code = generator.apply_preamble(code=code, namespace="gen")
     else:
+        for func in (integer_power, seventeenth_power, wide_odd_power):
+            definitions.append(wf.transpile(wf.create_function_description(func)))
         code = CustomRustGenerator().generate(definitions)
         code = CustomRustGenerator.apply_preamble(code=code)
 
