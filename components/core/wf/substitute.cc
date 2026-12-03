@@ -105,7 +105,8 @@ struct substitute_add_visitor
     // Create map representation for the input:
     addition_parts input_parts{candidate};
 
-    if (std::holds_alternative<float_constant>(input_parts.coeff)) {
+    if (std::holds_alternative<float_constant>(input_parts.coeff) ||
+        std::holds_alternative<float_constant>(target_parts.coeff)) {
       if (input_parts.coeff != target_parts.coeff) {
         // Don't allow substitutions that perform float operations.
         // (Unless the float coefficients match exactly, then we allow it.)
@@ -157,7 +158,8 @@ struct substitute_mul_visitor
     // TODO: Should we just store multiplications pre-factored in this format?
     multiplication_parts input_parts{candidate, true};
 
-    if (std::holds_alternative<float_constant>(input_parts.coeff())) {
+    const bool has_float_factor = std::holds_alternative<float_constant>(target_parts.coeff());
+    if (has_float_factor || std::holds_alternative<float_constant>(input_parts.coeff())) {
       if (input_parts.coeff() != target_parts.coeff()) {
         // Don't allow substitutions that perform float operations.
         // (Unless the float coefficients match exactly, then we allow it.)
@@ -179,29 +181,27 @@ struct substitute_mul_visitor
 
       // See how many times we can divide term into the target expression
       const scalar_expr multiple = it->second / exponent;
+      std::optional<integer_constant> whole_multiple;
       if (const integer_constant* const as_int = get_if<const integer_constant>(multiple);
           as_int != nullptr) {
-        // We do `abs` here so that doing a substitution like:
-        // 1 / (x*x*y*y*y) replacing [x*y -> w] produces 1 / (w*w*y)
-        // Instead of producing (if we used the sign): x / w^3
-        // In other words, we don't want to switch the signs of exponents - so take the integer
-        // power closest to zero as `max_valid_integer_exponent`.
-        if (!max_valid_integer_exponent.has_value() ||
-            as_int->abs() < max_valid_integer_exponent.value().abs()) {
-          max_valid_integer_exponent = *as_int;
-        }
+        whole_multiple = *as_int;
       } else if (const rational_constant* const as_rational =
                      get_if<const rational_constant>(multiple);
                  as_rational != nullptr) {
-        const auto [int_part, _] = as_rational->normalized();
-        // Same rationale for `abs` as above for integers:
-        if (!max_valid_integer_exponent.has_value() ||
-            int_part.abs() < max_valid_integer_exponent.value().abs()) {
-          max_valid_integer_exponent = int_part;
-        }
-      } else {
+        whole_multiple = as_rational->normalized().first;
+      }
+      if (!whole_multiple || (has_float_factor && !whole_multiple->is_positive())) {
         // If we can't get an integer multiple, this division won't work.
         return input_expression;
+      }
+
+      if (has_float_factor) {
+        // The matching coefficient supplies exactly one copy of the target's float factor.
+        max_valid_integer_exponent = integer_constant{1};
+      } else if (!max_valid_integer_exponent.has_value() ||
+                 whole_multiple->abs() < max_valid_integer_exponent->abs()) {
+        // Use the power closest to zero: substituting x*y -> w in 1/(x^2*y^3) gives 1/(w^2*y).
+        max_valid_integer_exponent = whole_multiple;
       }
     }
 
