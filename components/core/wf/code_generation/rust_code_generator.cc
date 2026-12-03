@@ -3,11 +3,35 @@
 // For license information refer to accompanying LICENSE file.
 #include "wf/code_generation/rust_code_generator.h"
 
+#include <algorithm>
+#include <iterator>
+
 #include "wf/code_generation/ast_visitor.h"
 #include "wf/utility/index_range.h"
 #include "wf/utility/overloaded_visit.h"
 
 namespace wf {
+
+static std::string rust_identifier(const std::string& name) {
+  if (name == "_" || name == "crate" || name == "self" || name == "Self" || name == "super") {
+    throw invalid_argument_error(
+        "Rust does not allow `{}` as a raw identifier. Choose another name.", name);
+  }
+  // Strict and reserved keywords across Rust editions. Keep sorted for binary search.
+  // https://doc.rust-lang.org/reference/keywords.html
+  static constexpr std::string_view keywords[] = {
+      "abstract", "as",     "async",   "await",  "become",  "box",      "break", "const",
+      "continue", "do",     "dyn",     "else",   "enum",    "extern",   "false", "final",
+      "fn",       "for",    "gen",     "if",     "impl",    "in",       "let",   "loop",
+      "macro",    "match",  "mod",     "move",   "mut",     "override", "priv",  "pub",
+      "ref",      "return", "static",  "struct", "trait",   "true",     "try",   "type",
+      "typeof",   "unsafe", "unsized", "use",    "virtual", "where",    "while", "yield",
+  };
+  if (std::binary_search(std::begin(keywords), std::end(keywords), std::string_view{name})) {
+    return "r#" + name;
+  }
+  return name;
+}
 
 constexpr std::string_view rust_string_from_numeric_type(const numeric_primitive_type type) {
   switch (type) {
@@ -71,7 +95,7 @@ std::string rust_code_generator::operator()(const custom_type& custom) const {
 }
 
 std::string rust_code_generator::operator()(const argument& arg) const {
-  std::string result = arg.name();
+  std::string result = rust_identifier(arg.name());
   result.append(": ");
 
   // Use generic type for spans:
@@ -110,7 +134,7 @@ std::string rust_code_generator::operator()(const ast::function_signature& signa
   }
 
   // Print the function name, then the list of generic parameters.
-  fmt::format_to(std::back_inserter(result), "pub fn {}<", signature.name());
+  fmt::format_to(std::back_inserter(result), "pub fn {}<", rust_identifier(signature.name()));
   for (const argument& arg : signature.arguments()) {
     if (arg.is_matrix()) {
       fmt::format_to(std::back_inserter(result), "T{}, ", arg.index());
@@ -150,19 +174,20 @@ std::string rust_code_generator::operator()(const ast::add& x) const {
 }
 
 std::string rust_code_generator::operator()(const ast::assign_output_matrix& x) const {
+  const std::string name = rust_identifier(x.arg.name());
   const auto range = make_range(static_cast<std::size_t>(0), x.value.type.size());
   return join("\n", range, [&](const std::size_t i) {
     const auto [row, col] = x.value.type.compute_indices(i);
-    return fmt::format("{}.set({}, {}, {});", x.arg.name(), row, col, make_view(x.value.args[i]));
+    return fmt::format("{}.set({}, {}, {});", name, row, col, make_view(x.value.args[i]));
   });
 }
 
 std::string rust_code_generator::operator()(const ast::assign_output_scalar& x) const {
-  return fmt::format("*{} = {};", x.arg.name(), make_view(x.value));
+  return fmt::format("*{} = {};", rust_identifier(x.arg.name()), make_view(x.value));
 }
 
 std::string rust_code_generator::operator()(const ast::assign_output_struct& x) const {
-  return fmt::format("*{} = {};", x.arg.name(), make_view(x.value));
+  return fmt::format("*{} = {};", rust_identifier(x.arg.name()), make_view(x.value));
 }
 
 std::string rust_code_generator::operator()(const ast::assign_temporary& x) const {
@@ -314,7 +339,7 @@ std::string rust_code_generator::operator()(const ast::float_literal& x) const {
 }
 
 std::string rust_code_generator::operator()(const ast::get_argument& x) const {
-  return x.arg.name();
+  return rust_identifier(x.arg.name());
 }
 
 std::string rust_code_generator::operator()(const ast::get_field& x) const {
@@ -356,7 +381,8 @@ std::string rust_code_generator::operator()(const ast::negate& x) const {
 
 std::string rust_code_generator::operator()(const ast::optional_output_branch& x) const {
   std::string result{};
-  fmt::format_to(std::back_inserter(result), "if let Some({}) = {} ", x.arg.name(), x.arg.name());
+  fmt::format_to(std::back_inserter(result), "if let Some({0}) = {0} ",
+                 rust_identifier(x.arg.name()));
   join_and_indent(result, 2, "{\n", "\n}", "\n", x.statements, *this);
   return result;
 }
