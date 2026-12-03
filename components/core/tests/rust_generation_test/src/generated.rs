@@ -134,6 +134,18 @@ pub fn signum_test<>(x: f64) -> f64
 
 #[inline]
 #[allow(non_snake_case, clippy::unused_unit, clippy::collapsible_else_if, clippy::needless_late_init, clippy::neg_multiply, unused_variables, unused_parens)]
+pub fn integer_signum<>(x: i64) -> i64
+{
+  // Operation counts:
+  // call: 1
+  // total: 1
+  
+  let v00: i64 = x;
+  (v00).signum()
+}
+
+#[inline]
+#[allow(non_snake_case, clippy::unused_unit, clippy::collapsible_else_if, clippy::needless_late_init, clippy::neg_multiply, unused_variables, unused_parens)]
 pub fn abs_test<>(x: f64) -> f64
 {
   // Operation counts:

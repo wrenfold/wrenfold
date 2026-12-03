@@ -75,6 +75,7 @@ struct call_std_function {
 
   std_math_function function;
   std::vector<ast_element> args;
+  numeric_primitive_type first_arg_type = numeric_primitive_type::floating_point;
 
   // Access args with bounds checking.
   const ast_element& operator[](std::size_t i) const {
