@@ -41,8 +41,8 @@ impl Circle {
     }
 }
 
-// Declare so we can check that nested_custom_type_2 compiles.
-#[derive(Debug, Copy, Clone)]
+// Returning this borrowed input must also work for types without Copy or Clone.
+#[derive(Debug)]
 pub struct FancyAggregateType {
     pub pt: Point2d,
     pub circle: Circle,

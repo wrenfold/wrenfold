@@ -20,6 +20,9 @@
 
 namespace wf::ast {
 
+static ast_element make_field_access_sequence(ast_element prev, const custom_type& type,
+                                              std::size_t element_index);
+
 // Given a starting value `v`, find any downstream conditionals values that equal this value.
 inline void find_conditional_output_values(const ir::const_value_ptr v,
                                            std::vector<ir::const_value_ptr>& outputs) {
@@ -144,13 +147,7 @@ void ast_form_visitor::push_back_output_operations(const ir::const_block_ptr blo
             if (!get_if<construct_custom_type>(converted_value)) {
               // Construction may have been replaced with a reference to an input or
               // external result. Output assignments still require an explicit constructor.
-              std::vector<ast::ast_element> contents;
-              contents.reserve(custom.total_size());
-              for (std::size_t i = 0; i < custom.total_size(); ++i) {
-                contents.push_back(make_field_access_sequence(converted_value, custom, i));
-              }
-              type_constructor constructor{std::move(contents)};
-              converted_value = ast::ast_element{constructor(custom)};
+              converted_value = ast::ast_element{construct_from_fields(custom, converted_value)};
             }
             emplace_operation<ast::assign_output_struct>(
                 *arg, *get_if<construct_custom_type>(converted_value));
@@ -550,9 +547,8 @@ ast::ast_element ast_form_visitor::operator()(const custom_type& c, const argume
       ast::ast_element{std::in_place_type_t<ast::get_argument>{}, arg}, c, element_index);
 }
 
-ast::ast_element ast_form_visitor::make_field_access_sequence(ast::ast_element prev,
-                                                              const custom_type& c,
-                                                              const std::size_t element_index) {
+static ast_element make_field_access_sequence(ast_element prev, const custom_type& c,
+                                              const std::size_t element_index) {
   for (const auto access_sequence = determine_access_sequence(c, element_index);
        const access_variant& access : access_sequence) {
     overloaded_visit(
@@ -567,6 +563,16 @@ ast::ast_element ast_form_visitor::make_field_access_sequence(ast::ast_element p
         });
   }
   return prev;
+}
+
+construct_custom_type construct_from_fields(const custom_type& type, const ast_element& source) {
+  std::vector<ast_element> contents;
+  const std::size_t num_elements = type.total_size();
+  contents.reserve(num_elements);
+  for (std::size_t i = 0; i < num_elements; ++i) {
+    contents.push_back(make_field_access_sequence(source, type, i));
+  }
+  return type_constructor{std::move(contents)}(type);
 }
 
 function_definition create_ast(const wf::control_flow_graph& ir,

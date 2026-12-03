@@ -3,6 +3,7 @@
 // For license information refer to accompanying LICENSE file.
 #include "wf/code_generation/rust_code_generator.h"
 
+#include "wf/code_generation/ast_conversion.h"
 #include "wf/code_generation/ast_visitor.h"
 #include "wf/utility/index_range.h"
 #include "wf/utility/overloaded_visit.h"
@@ -183,11 +184,11 @@ std::string rust_code_generator::operator()(const ast::branch& x) const {
   return result;
 }
 
-static bool is_get_argument_with_custom_type(const ast::ast_element& var) {
+static const custom_type* custom_argument_type(const ast::ast_element& var) {
   if (const auto get = ast::get_if<ast::get_argument>(var); get.has_value()) {
-    return get->arg.is_custom_type();
+    return std::get_if<custom_type>(&get->arg.type());
   }
-  return false;
+  return nullptr;
 }
 
 std::string rust_code_generator::operator()(const ast::call_external_function& x) const {
@@ -196,7 +197,7 @@ std::string rust_code_generator::operator()(const ast::call_external_function& x
   result.append("(");
   result += join_enumerate(", ", x.args, [&](const std::size_t index, const ast::ast_element& v) {
     std::string arg_str = operator()(v);
-    if (is_get_argument_with_custom_type(v)) {
+    if (custom_argument_type(v) != nullptr) {
       return arg_str;
     }
     if (const argument& arg = x.function.argument_at(index);
@@ -362,6 +363,13 @@ std::string rust_code_generator::operator()(const ast::optional_output_branch& x
 }
 
 std::string rust_code_generator::operator()(const ast::return_object& x) const {
+  if (const auto* type = custom_argument_type(x.value)) {
+    if (type->fields().empty()) {
+      // Opaque inputs have no registered fields from which to build an owned value.
+      return fmt::format("::core::clone::Clone::clone({})", make_view(x.value));
+    }
+    return operator()(ast::construct_from_fields(*type, x.value));
+  }
   return operator()(x.value);
 }
 
