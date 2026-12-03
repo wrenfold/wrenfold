@@ -19,6 +19,7 @@ std::string generate_test_expressions(Generator gen) {
   generate_func(gen, code, &heaviside, "heaviside", arg("x"));
   generate_func(gen, code, &exclusive_or, "exclusive_or", arg("x"), arg("y"));
   generate_func(gen, code, &signum_test, "signum_test", arg("x"));
+  generate_func(gen, code, &integer_signum, "integer_signum", arg("x"));
   generate_func(gen, code, &abs_test, "abs_test", arg("x"));
   generate_func(gen, code, &floor_test, "floor_test", arg("x"));
   generate_func(gen, code, &cosh_test, "cosh_test", arg("x"));
