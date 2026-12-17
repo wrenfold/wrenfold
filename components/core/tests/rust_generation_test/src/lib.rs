@@ -145,6 +145,7 @@ fn test_exclusive_or() {
 
 #[test]
 fn test_signum() {
+    assert_eq!(0.0, generated::signum_test(f64::NAN));
     assert_eq!(0.0, generated::signum_test(0.0));
     assert_eq!(0.0, generated::signum_test(-0.0));
     assert_eq!(1.0, generated::signum_test(1.0e-16));
@@ -567,6 +568,13 @@ fn test_external_function_call_6() {
         generated::external_function_call_6(-3.5, 4.75).to_vector(),
         epsilon = 1.0e-15
     );
+}
+
+#[test]
+fn test_integer_signum() {
+    for (x, expected) in [(i64::MIN, -1), (-1, -1), (0, 0), (1, 1), (i64::MAX, 1)] {
+        assert_eq!(generated::integer_signum(x), expected);
+    }
 }
 
 #[test]

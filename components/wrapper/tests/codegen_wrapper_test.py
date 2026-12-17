@@ -148,6 +148,15 @@ class InvalidType3:
 
 
 class CodeGenerationWrapperTest(MathTestBase):
+    def test_rust_forbidden_raw_identifiers(self):
+        scalar = type_info.ScalarType(type_info.NumericType.Float)
+        for name in ("_", "crate", "self", "Self", "super"):
+            with self.subTest(name=name):
+                desc = wf.FunctionDescription("identity")
+                desc.set_return_value(desc.add_input_argument(name, scalar))
+                with self.assertRaisesRegex(exceptions.InvalidArgumentError, f"`{name}`"):
+                    wf.RustGenerator().generate(wf.transpile(desc))
+
     def test_cpp_helper_name_collisions(self):
         scalar = type_info.ScalarType(type_info.NumericType.Float)
         for name in ("_x", "Scalar", "T0"):
