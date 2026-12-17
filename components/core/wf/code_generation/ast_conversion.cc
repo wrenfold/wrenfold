@@ -416,7 +416,7 @@ ast::ast_element ast_form_visitor::operator()(const ir::value& val,
 ast::ast_element ast_form_visitor::operator()(const ir::value& val,
                                               const ir::call_std_function& func) {
   return ast::ast_element{std::in_place_type_t<ast::call_std_function>{}, func.name(),
-                          transform_operands(val, std::nullopt)};
+                          transform_operands(val, std::nullopt), val[0]->numeric_type()};
 }
 
 ast::ast_element ast_form_visitor::operator()(const ir::value& val, const ir::cast& cast) {
