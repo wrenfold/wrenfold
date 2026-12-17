@@ -188,6 +188,35 @@ TEST(DerivativesTest, TestAbs) {
   ASSERT_IDENTICAL(cos(x) * sin(x) / abs(sin(x)), abs(sin(x)).diff(x));
 }
 
+TEST(DerivativesTest, ComplexMagnitude) {
+  const scalar_expr x{"x", number_set::real};
+  const scalar_expr y{"y", number_set::real};
+  const auto& i = constants::imaginary_unit;
+  const scalar_expr gradient = abs(i * x).diff(x);
+  ASSERT_IDENTICAL(1, gradient.subs(x, 1));
+  ASSERT_IDENTICAL(-1, gradient.subs(x, -1));
+  ASSERT_IDENTICAL(constants::undefined, gradient.subs(x, 0));
+
+  // Both Cartesian components can depend on the differentiation variable.
+  const scalar_expr magnitude = abs(x + y + i * x * y);
+  ASSERT_IDENTICAL((x + y + x * y * y) / magnitude, magnitude.diff(x));
+  ASSERT_IDENTICAL(x / abs(1 + i * x), abs(1 + i * x).diff(x));
+}
+
+TEST(DerivativesTest, UnresolvedComplexMagnitude) {
+  const scalar_expr x{"x", number_set::real};
+  const scalar_expr z{"z", number_set::complex};
+  ASSERT_IDENTICAL(derivative::create(abs(z), z, 1), abs(z).diff(z));
+  ASSERT_IDENTICAL(derivative::create(abs(x + z), x, 1), abs(x + z).diff(x));
+  ASSERT_IDENTICAL(0, abs(z).diff(x));
+  const scalar_expr u{"u"};
+  ASSERT_IDENTICAL(derivative::create(abs(u + z), u, 1), abs(u + z).diff(u));
+
+  const scalar_expr velocity = symbolic_function("f")(x).diff(x);
+  const scalar_expr magnitude = abs(velocity + z);
+  ASSERT_IDENTICAL(derivative::create(magnitude, velocity, 1), magnitude.diff(velocity));
+}
+
 TEST(DerivativesTest, TestSignum) {
   const auto [x, y] = make_symbols("x", "y");
   ASSERT_IDENTICAL(0, signum(x).diff(y));

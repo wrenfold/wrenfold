@@ -20,27 +20,10 @@ namespace wf {
 
 using namespace wf::custom_literals;
 
-inline bool is_derivative_of_symbolic_function_invocation(const scalar_expr& expr) {
-  if (const derivative* diff = get_if<const derivative>(expr); diff != nullptr) {
-    return diff->differentiand().is_type<symbolic_function_invocation>();
-  }
-  return false;
-}
-
 derivative_visitor::derivative_visitor(const scalar_expr& argument,
                                        const non_differentiable_behavior behavior)
     : argument_(argument), non_diff_behavior_(behavior) {
-  if (!argument.is_type<variable, function_argument_variable, unique_variable,
-                        compound_expression_element, symbolic_function_invocation>() &&
-      !is_derivative_of_symbolic_function_invocation(argument)) {
-    throw type_error(
-        "Argument to diff must be of type `{}`, `{}`, `{}`, `{}`, `{}`, or a `{}` expression "
-        "where the  differentiand is a symbolic function invocation. Received expression "
-        "of type: `{}` (value = {})",
-        variable::name_str, function_argument_variable::name_str, unique_variable::name_str,
-        compound_expression_element::name_str, symbolic_function_invocation::name_str,
-        derivative::name_str, argument.type_name(), argument);
-  }
+  derivative::validate_argument(argument);
 }
 
 scalar_expr derivative_visitor::operator()(const scalar_expr& expression) {
@@ -130,6 +113,41 @@ scalar_expr derivative_visitor::operator()(const multiplication& mul) {
   return addition::from_operands(add_terms);
 }
 
+// An unknown numeric set also covers ordinary real expressions with possible singularities.
+// Look for an explicit complex operand before changing their formal differentiation rule.
+static bool has_complex_operand(const scalar_expr& expr) {
+  const number_set set = determine_numeric_set(expr);
+  if (set != number_set::unknown) {
+    return set == number_set::complex;
+  }
+  const auto complex_leaves = get_expressions_by_predicate(expr, [](const scalar_expr& e) {
+    return e.is_type<imaginary_unit, variable, unique_variable>() &&
+           determine_numeric_set(e) == number_set::complex;
+  });
+  return !complex_leaves.empty();
+}
+
+// Collect a + I*b when each summand is real or is I times a real expression.
+static std::optional<std::pair<scalar_expr, scalar_expr>> cartesian_parts(const scalar_expr& expr) {
+  absl::Span<const scalar_expr> terms{&expr, 1};
+  if (const auto* sum = get_if<const addition>(expr)) {
+    terms = sum->children();
+  }
+  addition::container_type real{constants::zero};
+  addition::container_type imag{constants::zero};
+  for (const scalar_expr& term : terms) {
+    if (is_real_set(determine_numeric_set(term))) {
+      real.push_back(term);
+    } else if (const scalar_expr coefficient = term / constants::imaginary_unit;
+               is_real_set(determine_numeric_set(coefficient))) {
+      imag.push_back(coefficient);
+    } else {
+      return std::nullopt;
+    }
+  }
+  return std::make_pair(addition::from_operands(real), addition::from_operands(imag));
+}
+
 // Cos, Sin, Tan, ArcCos, ArcSin, ArcTan, NaturalLog
 scalar_expr derivative_visitor::operator()(const built_in_function_invocation& func,
                                            const scalar_expr& func_abstract) {
@@ -191,10 +209,23 @@ scalar_expr derivative_visitor::operator()(const built_in_function_invocation& f
     case built_in_function::log:
       // log(f(x)) --> 1/f(x) * f'(x)
       return power::create(args[0], constants::negative_one) * d_args[0];
-    case built_in_function::abs:
-      // |f(x)| --> f(x)/|f(x)| * f'(x)
-      // TODO: Add complex argument version.
-      return args[0] / abs(args[0]) * d_args[0];
+    case built_in_function::abs: {
+      const number_set variable_set = determine_numeric_set(argument_);
+      if (variable_set != number_set::complex && !has_complex_operand(args[0])) {
+        return args[0] / func_abstract * d_args[0];
+      }
+      if (is_real_set(variable_set)) {
+        if (const auto parts = cartesian_parts(args[0])) {
+          const auto& [a, b] = *parts;
+          if (is_zero(a)) {
+            return b / abs(b) * operator()(b);
+          }
+          // d|a + I*b|/dx = (a*a' + b*b') / |a + I*b| away from zero.
+          return (a * operator()(a) + b * operator()(b)) / func_abstract;
+        }
+      }
+      return derivative::create(func_abstract, argument_, 1);
+    }
     case built_in_function::signum: {
       // signum(f(x)) --> d[heaviside(f(x)) - heaviside(-f(x))]/dx = 2 * dirac(f(x)) * f'(x)
       // However, we don't have dirac - so we leave this abstract.

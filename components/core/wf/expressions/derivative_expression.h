@@ -44,6 +44,9 @@ class derivative {
   // Create a new derivative expression.
   static scalar_expr create(scalar_expr function, scalar_expr arg, int order);
 
+  // Verify that differentiation with respect to this expression is supported.
+  static void validate_argument(const scalar_expr& arg);
+
  private:
   std::array<scalar_expr, 2> children_;
   int order_;
