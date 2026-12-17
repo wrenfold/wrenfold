@@ -587,10 +587,39 @@ TEST(ScalarOperationsTest, TestPowerFloats) {
   ASSERT_IDENTICAL(std::pow(0.5, 3.4), pow(1_s / 2, 3.4));
   ASSERT_IDENTICAL(std::pow(2.2, 0.75), pow(2.2, 3_s / 4));
   ASSERT_IDENTICAL(constants::complex_infinity, pow(0.0, -1));
-  ASSERT_IDENTICAL(constants::undefined, pow(-2.0, 1_s / 2));
-  ASSERT_IDENTICAL(constants::undefined, pow(-2.0, 0.5));
-  ASSERT_IDENTICAL(constants::undefined, pow(-2, 0.5));
+  ASSERT_IDENTICAL(constants::undefined, pow(0.0, 0));
+  ASSERT_IDENTICAL(constants::undefined, pow(0, 0.0));
+  ASSERT_IDENTICAL(constants::undefined, pow(-0.0, 0.0));
   ASSERT_IDENTICAL(constants::complex_infinity, pow(1.0e300, 2.0));
+}
+
+TEST(ScalarOperationsTest, NegativeBaseFractionalPowers) {
+  const auto& i = constants::imaginary_unit;
+  ASSERT_IDENTICAL(2.0 * i, sqrt(-4.0));
+  ASSERT_IDENTICAL(2.0 * i, pow(-4, 0.5));
+  ASSERT_IDENTICAL(-8.0 * i, pow(-4.0, 1.5));
+  ASSERT_IDENTICAL(-0.5 * i, pow(-4.0, -1_s / 2));
+  ASSERT_IDENTICAL(0.5 * i, pow(-1_s / 4, 0.5));
+  ASSERT_COMPLEX_NEAR(std::complex<double>(1.0, std::sqrt(3.0)), pow(-8.0, 1_s / 3), 1.0e-15);
+  ASSERT_COMPLEX_NEAR(std::complex<double>(-0.25, -0.25), pow(-4.0, -0.75), 1.0e-15);
+}
+
+TEST(ScalarOperationsTest, FloatingBaseExactExponent) {
+  const auto odd = (std::int64_t{1} << 53) + 1;
+  ASSERT_IDENTICAL(-1.0, pow(-1.0, odd));
+  ASSERT_IDENTICAL(-1.0, pow(-1.0, -odd));
+  ASSERT_IDENTICAL(-1.0, pow(-1.0, checked_int::max()));
+  ASSERT_IDENTICAL(1.0, pow(-1.0, checked_int::min()));
+  ASSERT_IDENTICAL(1.0 * constants::imaginary_unit, pow(-1.0, scalar_expr{odd} / 2));
+
+  // Rounding the exponent also changes the magnitude for bases close to one.
+  const double base = 1.0 + 15 * std::numeric_limits<double>::epsilon();
+  ASSERT_IDENTICAL(std::pow(base, 0x1p53) * base, pow(base, odd));
+
+  // This exact exponent rounds to 1/2 in double precision.
+  const auto d = std::int64_t{1} << 60;
+  ASSERT_COMPLEX_NEAR(std::complex<double>(-M_PI / d, 1.0), pow(-1.0, scalar_expr{d / 2 + 1} / d),
+                      1.0e-32);
 }
 
 // Test: int**rational
