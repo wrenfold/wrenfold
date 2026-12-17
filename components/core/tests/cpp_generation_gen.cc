@@ -119,6 +119,10 @@ int main() {
                                optional_output_arg("optional", p));
       },
       "forward_nested_custom_type", arg("p"));
+  generate_func(
+      generator, functions, [](scalar_expr x) { return 7 * signum(x); }, "scaled_signum", arg("x"));
+  generate_func(
+      generator, functions, [](scalar_expr x) { return -signum(x); }, "negated_signum", arg("x"));
   const std::string code = generator.apply_preamble(functions, "gen");
 
   std::ofstream output{GENERATOR_OUTPUT_FILE, std::ios::binary | std::ios::out};
