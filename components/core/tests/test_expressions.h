@@ -51,6 +51,8 @@ inline scalar_expr exclusive_or(scalar_expr x, scalar_expr y) {
 // Test generation of signum.
 inline auto signum_test(scalar_expr x) { return signum(x); }
 
+inline auto integer_signum(ta::int_scalar_expr x) { return ta::int_scalar_expr(signum(x)); }
+
 // Test generation of abs.
 inline auto abs_test(scalar_expr x) { return abs(x); }
 
