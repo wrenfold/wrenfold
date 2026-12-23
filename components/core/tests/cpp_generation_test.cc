@@ -1,6 +1,8 @@
 // wrenfold symbolic code generator.
 // Copyright (c) 2024 Gareth Cross
 // For license information refer to accompanying LICENSE file.
+#include <limits>
+
 #include "wf_test_support/eigen_test_macros.h"
 #include "wf_test_support/numeric_testing.h"
 
@@ -61,6 +63,19 @@ constexpr double v001_1 = 10.0;
 #include "generated.h"
 
 namespace wf {
+
+TEST(CppGenerationTest, TestWideIntegerPower) {
+  constexpr std::int64_t odd = (std::int64_t{1} << 53) + 1;
+  using limits = std::numeric_limits<std::int64_t>;
+  EXPECT_EQ(-1.0, gen::wide_odd_power(-1.0));
+  for (const auto n : {odd, -odd, limits::max(), limits::min() + 1}) {
+    EXPECT_EQ(-1.0, gen::integer_power(-1.0, n));
+  }
+  EXPECT_EQ(1.0, gen::integer_power(-1.0, limits::min()));
+  EXPECT_TRUE(std::signbit(gen::integer_power(-0.0, odd)));
+  EXPECT_EQ(-std::numeric_limits<double>::infinity(), gen::integer_power(-0.0, -odd));
+  EXPECT_EQ(-0.125, gen::integer_power(-2.0, -3));
+}
 
 TEST(CppGenerationTest, TestSimpleMultiplyAdd) {
   auto evaluator = create_evaluator(&simple_multiply_add);

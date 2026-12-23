@@ -119,6 +119,12 @@ int main() {
                                optional_output_arg("optional", p));
       },
       "forward_nested_custom_type", arg("p"));
+  generate_func(
+      generator, functions, [](scalar_expr x, ta::int_scalar_expr n) { return pow(x, n); },
+      "integer_power", arg("x"), arg("n"));
+  generate_func(
+      generator, functions, [](scalar_expr x) { return pow(x, 9007199254740993LL); },
+      "wide_odd_power", arg("x"));
   const std::string code = generator.apply_preamble(functions, "gen");
 
   std::ofstream output{GENERATOR_OUTPUT_FILE, std::ios::binary | std::ios::out};
