@@ -3,6 +3,7 @@
 // For license information refer to accompanying LICENSE file.
 #include "wf/matrix_functions.h"
 
+#include <cmath>
 #include <numeric>  //  iota
 
 #include "wf/constants.h"
@@ -239,16 +240,38 @@ using dynamic_row_major_span =
 
 inline std::optional<std::tuple<std::size_t, std::size_t>> find_pivot(
     const dynamic_row_major_span& U) {
-  for (std::size_t p_row = 0; p_row < U.rows(); ++p_row) {
-    for (std::size_t p_col = 0; p_col < U.cols(); ++p_col) {
-      if (const scalar_expr& el = U(p_row, p_col); !is_zero(el)) {
-        // We can't really know for sure this isn't zero, since it is symbolic. But we can avoid
-        // things that are analytically zero.
-        return std::make_tuple(p_row, p_col);
+  // Keep the first nonzero pivot for exact or symbolic arithmetic. For a real
+  // numeric panel containing floats, use full pivoting to limit roundoff.
+  std::optional<std::tuple<std::size_t, std::size_t>> first, largest;
+  double max_magnitude = 0.0;
+  bool has_float = false;
+  for (std::size_t row = 0; row < U.rows(); ++row) {
+    for (std::size_t col = 0; col < U.cols(); ++col) {
+      const scalar_expr& el = U(row, col);
+      double value;
+      if (const auto* f = get_if<const float_constant>(el)) {
+        value = f->value();
+        has_float = true;
+      } else if (const auto* i = get_if<const integer_constant>(el)) {
+        value = static_cast<double>(i->value());
+      } else if (const auto* r = get_if<const rational_constant>(el)) {
+        value = static_cast<float_constant>(*r).value();
+      } else {
+        return first.value_or(std::make_tuple(row, col));
+      }
+      if (value == 0.0) {
+        continue;
+      }
+      if (!first) {
+        first.emplace(row, col);
+      }
+      if (std::abs(value) > max_magnitude) {
+        max_magnitude = std::abs(value);
+        largest.emplace(row, col);
       }
     }
   }
-  return std::nullopt;
+  return has_float ? largest : first;
 }
 
 // Full-pivoting gaussian elimination.
