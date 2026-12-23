@@ -297,7 +297,23 @@ std::string cpp_code_generator::operator()(const ast::call_std_function& x) cons
                          make_view(x[0]));
     case std_math_function::atan2:
       return fmt::format("std::atan2({}, {})", make_view(x[0]), make_view(x[1]));
-    case std_math_function::powi:
+    case std_math_function::powi: {
+      // Above 2^53, converting an odd exponent to double loses its parity.
+      constexpr auto limit = 1LL << 53;
+      const auto literal = ast::get_if<ast::integer_literal>(x[1]);
+      if (!literal || literal->value < -limit || literal->value > limit) {
+        // A signed remainder keeps both powers on the same side of zero. The
+        // multiple of 1024 is exactly representable even at the int64 limits.
+        return fmt::format(
+            "[](Scalar base, std::int64_t n) {{\n"
+            "  if (n >= -{0} && n <= {0}) return std::pow(base, n);\n"
+            "  const auto low = n % 1024;\n"
+            "  return std::pow(base, n - low) * std::pow(base, low);\n"
+            "}}({1}, {2})",
+            limit, make_view(x[0]), make_view(x[1]));
+      }
+      [[fallthrough]];
+    }
     case std_math_function::powf:
       return fmt::format("std::pow({}, {})", make_view(x[0]), make_view(x[1]));
     default:

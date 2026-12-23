@@ -439,6 +439,19 @@ constexpr static std::string_view python_string_from_std_math_function(
 }
 
 std::string python_code_generator::operator()(const ast::call_std_function& x) const {
+  if (target_ == python_generator_target::numpy && x.function == std_math_function::powi) {
+    // NumPy may convert Python integer literals directly to the base dtype.
+    const auto limit = 1LL << (float_width_ == python_generator_float_width::float32 ? 24 : 53);
+    const auto literal = ast::get_if<ast::integer_literal>(x[1]);
+    if (!literal || literal->value < -limit || literal->value > limit) {
+      // Split before NumPy converts the exponent to float64. The high part is
+      // exact and even. fmod keeps the low part signed, unlike Python %.
+      return fmt::format(
+          "(lambda base, n: np.power(base, n - np.fmod(n, 1024)) * "
+          "np.power(base, np.fmod(n, 1024)))({}, {})",
+          make_view(x[0]), make_view(x[1]));
+    }
+  }
   return fmt::format("{}.{}({})", python_module_prefix_from_target(target_),
                      python_string_from_std_math_function(x.function),
                      fmt::join(x.args | std::views::transform(*this), ", "));
