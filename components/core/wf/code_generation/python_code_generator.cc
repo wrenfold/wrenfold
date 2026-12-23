@@ -439,9 +439,16 @@ constexpr static std::string_view python_string_from_std_math_function(
 }
 
 std::string python_code_generator::operator()(const ast::call_std_function& x) const {
-  return fmt::format("{}.{}({})", python_module_prefix_from_target(target_),
-                     python_string_from_std_math_function(x.function),
-                     fmt::join(x.args | std::views::transform(*this), ", "));
+  auto call = fmt::format("{}.{}({})", python_module_prefix_from_target(target_),
+                          python_string_from_std_math_function(x.function),
+                          fmt::join(x.args | std::views::transform(*this), ", "));
+  // NumPy returns floats for floating inputs, but the IR uses these results
+  // in integer arithmetic. Cast before a subsequent operation can lose bits.
+  if (target_ == python_generator_target::numpy &&
+      (x.function == std_math_function::floor || x.function == std_math_function::signum)) {
+    return format_scalar_type_cast(target_, call, numeric_primitive_type::integral, float_width_);
+  }
+  return call;
 }
 
 std::string python_code_generator::operator()(const ast::cast& x) const {
