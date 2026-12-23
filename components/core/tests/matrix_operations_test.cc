@@ -546,6 +546,12 @@ TEST(MatrixOperationsTest, TestDeterminant3x3) {
   ASSERT_IDENTICAL(-60, determinant(M3));
 }
 
+TEST(MatrixOperationsTest, TestDeterminantSmallPivot) {
+  // The determinant is epsilon - 2. Pivoting on epsilon loses both diagonal ones.
+  const auto m = make_matrix(4, 4, 1.0e-18, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1);
+  ASSERT_COMPLEX_NEAR(-2.0, determinant(m), 1.0e-15);
+}
+
 TEST(MatrixOperationsTest, TestDeterminant) {
   auto M1 = make_matrix(4, 4, 4, -1, -1, -3, 0, 3, -2, -1, 4, 1, 2, 1, -1, 3, -1, 1);
   ASSERT_IDENTICAL(28, determinant(M1));
