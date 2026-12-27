@@ -783,6 +783,20 @@ class NumPyCodeGenerationTestBase(PythonCodeGenerationTestBase):
                         )
                         np.testing.assert_allclose(generated(99.0, x, y), expected)
 
+    def test_integral_math_results(self):
+        def unchanged(n: wf.IntScalar, x: wf.FloatScalar):
+            return sym.vector(
+                sym.iverson(sym.eq(n + sym.floor(x), n)),
+                sym.iverson(sym.eq(n + sym.sign(x), n)),
+            )
+
+        generated = self._generator(unchanged)
+        # Floating-point promotion would round n + 1 back to n at 2**53.
+        for n, x in ((2**53, 1.25), (-(2**53), -0.25)):
+            np.testing.assert_array_equal(generated(n, x), [[0], [0]])
+        np.testing.assert_array_equal(generated(2**53, 0.25), [[1], [0]])
+        np.testing.assert_array_equal(generated(2**53, 0.0), [[1], [1]])
+
     def test_external_function_call_np(self):
         """
         Test calling an external function via a generated python method.
