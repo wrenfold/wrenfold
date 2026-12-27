@@ -155,6 +155,13 @@ fn test_signum() {
 }
 
 #[test]
+fn test_scaled_signum() {
+    assert_eq!(-4.0, generated::scaled_signum(-2.0));
+    assert_eq!(0.0, generated::scaled_signum(0.0));
+    assert_eq!(4.0, generated::scaled_signum(2.0));
+}
+
+#[test]
 fn test_abs() {
     assert_eq!(0.0, generated::abs_test(0.0));
     assert_eq!(0.0, generated::abs_test(-0.0));
@@ -373,6 +380,24 @@ fn test_custom_type_3() {
     generated::custom_type_3(&mut p);
     approx::assert_abs_diff_eq!(std::f64::consts::PI * 0.5f64, p.x());
     approx::assert_abs_diff_eq!(std::f64::consts::E * 3.0f64, p.y());
+}
+
+#[test]
+fn test_return_custom_input() {
+    let input = types::FancyAggregateType {
+        pt: types::Point2d::new(1.0, 2.0),
+        circle: types::Circle {
+            center: types::Point2d::new(3.0, 4.0),
+            radius: 5.0,
+        },
+        matrix: na::Vector2::new(6.0, 7.0),
+        scalar: 8.0,
+    };
+    let returned = generated::return_custom_input(&input);
+    assert_eq!(returned.pt.to_vector(), input.pt.to_vector());
+    assert_eq!(returned.circle.to_vector(), input.circle.to_vector());
+    assert_eq!(returned.matrix, input.matrix);
+    assert_eq!(returned.scalar, input.scalar);
 }
 
 #[test]

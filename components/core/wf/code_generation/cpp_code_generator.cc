@@ -3,6 +3,7 @@
 // For license information refer to accompanying LICENSE file.
 #include "wf/code_generation/cpp_code_generator.h"
 
+#include <cstdint>
 #include <iterator>
 #include <ranges>
 #include <unordered_set>
@@ -289,7 +290,7 @@ std::string cpp_code_generator::operator()(const ast::call_std_function& x) cons
                          make_view(x[0]));
     case std_math_function::signum:
       // TODO: Casts should be different, depending on type of first arg.
-      return fmt::format("(static_cast<Scalar>(0) < {arg}) - ({arg} < static_cast<Scalar>(0))",
+      return fmt::format("((static_cast<Scalar>(0) < {arg}) - ({arg} < static_cast<Scalar>(0)))",
                          fmt::arg("arg", make_view(x[0])));
     case std_math_function::floor:
       return fmt::format("static_cast<{}>(std::floor({}))",
@@ -387,6 +388,10 @@ std::string cpp_code_generator::operator()(const ast::get_matrix_element& x) con
 }
 
 std::string cpp_code_generator::operator()(const ast::integer_literal& x) const {
+  // The positive token in -9223372036854775808 does not fit in a signed 64-bit type.
+  if (x.value == INT64_MIN) {
+    return "INT64_MIN";
+  }
   return fmt::format("{}", x.value);
 }
 
