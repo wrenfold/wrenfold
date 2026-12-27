@@ -4,6 +4,8 @@
 #include "wf/expressions/power.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include "wf/expression_visitor.h"
 #include "wf/expressions/multiplication.h"
@@ -54,16 +56,63 @@ struct power_numerics_visitor {
     }
   }
 
-  // If either operand is a float, coerce the other to float:
-  template <typename Base, typename Exp>
-  std::enable_if_t<is_float_and_numeric_v<Base, Exp>, scalar_expr> apply_float_and_numeric(
-      const Base& base, const Exp& exp) {
-    if (base.is_zero() && exp.is_negative()) {
-      return constants::complex_infinity;
+  // Keep every bit of a large exact exponent. The high part is a multiple of 1024,
+  // so it fits in the 53 significant bits of a double across the signed 64-bit range.
+  static double pow_float_integer(const double base, const integer_constant exp) {
+    const checked_int n = exp.value();
+    constexpr auto exact_limit = std::int64_t{1} << std::numeric_limits<double>::digits;
+    if (n >= -exact_limit && n <= exact_limit) {
+      return std::pow(base, static_cast<double>(n));
     }
-    const auto result = std::pow(static_cast<float_constant>(base).value(),
-                                 static_cast<float_constant>(exp).value());
-    return scalar_expr{result};
+    const checked_int low = n % 1024;
+    return std::pow(base, static_cast<double>(n - low)) * std::pow(base, static_cast<double>(low));
+  }
+
+  // Multiply scale by exp(I*pi*n/d), where -d <= n <= d. Compute the distances
+  // to the real and imaginary axes before converting an exact fraction to double.
+  template <typename T>
+  static scalar_expr apply_fractional_phase(const double scale, const T n, const T d) {
+    if (!std::isfinite(scale) || scale == 0.0) {
+      return scalar_expr{scale};
+    }
+    using std::abs;
+    const T offset = abs(n);
+    const T complement = d - offset;
+    const T distance_to_integer = std::min(offset, complement);
+    const double real_scale = offset > complement ? -scale : scale;
+    if (distance_to_integer == 0) {
+      return scalar_expr{real_scale};
+    }
+    const double imag_scale = n < 0 ? -scale : scale;
+    const double denominator = static_cast<double>(d);
+    const T twice_distance_to_half = d - (distance_to_integer + distance_to_integer);
+    const double sine = std::sin(M_PI * (static_cast<double>(distance_to_integer) / denominator));
+    const double cosine =
+        std::sin((M_PI / 2) * (static_cast<double>(twice_distance_to_half) / denominator));
+    return scalar_expr::from_complex(real_scale * cosine, imag_scale * sine);
+  }
+
+  template <typename Base, typename Exp>
+  static scalar_expr apply_float_and_numeric(const Base& base, const Exp& exp) {
+    if (base.is_zero() && !exp.is_positive()) {
+      return exp.is_zero() ? constants::undefined : constants::complex_infinity;
+    }
+    const double x = static_cast<float_constant>(base).value();
+    if constexpr (std::is_same_v<Exp, integer_constant>) {
+      return scalar_expr{pow_float_integer(x, exp)};
+    } else if constexpr (std::is_same_v<Exp, rational_constant>) {
+      const auto [whole, fraction] = exp.normalized();
+      const double scale = pow_float_integer(x, whole) *
+                           std::pow(std::abs(x), static_cast<float_constant>(fraction).value());
+      return x < 0 ? apply_fractional_phase(scale, fraction.numerator(), fraction.denominator())
+                   : scalar_expr{scale};
+    } else {
+      const double y = exp.value();
+      if (x >= 0 || y == std::trunc(y)) {
+        return scalar_expr{std::pow(x, y)};
+      }
+      return apply_fractional_phase(std::pow(-x, y), std::remainder(y, 2.0), 1.0);
+    }
   }
 
   // If both operands are integers:
