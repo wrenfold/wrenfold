@@ -1082,6 +1082,44 @@ class PyTorchCodeGenerationTest(PythonCodeGenerationTestBase):
 class OutputArgumentLayoutTest(MathTestBase):
     """Output arguments support different declaration orders and array layouts."""
 
+    def test_single_output_annotations(self):
+        def scalar(x: wf.FloatScalar):
+            return [wf.OutputArg(x + 1, "y")]
+
+        def matrix(x: wf.FloatScalar):
+            return [wf.OutputArg(sym.vector(x, x + 1), "y")]
+
+        def optional(x: wf.FloatScalar):
+            return [wf.OutputArg(x + 1, "y", is_optional=True)]
+
+        func, _ = wf.generate_python(scalar)
+        self.assertIs(inspect.signature(func).return_annotation, float)
+        self.assertEqual(func(2.0), 3.0)
+
+        func, _ = wf.generate_python(matrix)
+        self.assertIs(inspect.signature(func).return_annotation, np.ndarray)
+        np.testing.assert_array_equal(func(2.0), [[2.0], [3.0]])
+
+        func, _ = wf.generate_python(optional)
+        self.assertEqual(inspect.signature(func).return_annotation, float | None)
+        self.assertIsNone(func(2.0, False))
+        self.assertEqual(func(2.0, True), 3.0)
+
+    def test_mixed_output_annotations(self):
+        def mixed(x: wf.FloatScalar):
+            return [
+                wf.ReturnValue(x),
+                wf.OutputArg(SimParamsSymbolic(x, x + 1, x + 2), "params"),
+                wf.OutputArg(x * 2, "scaled", is_optional=True),
+            ]
+
+        func, _ = wf.generate_python(mixed, context={"SimParamsSymbolic": SimParams})
+        self.assertEqual(
+            inspect.signature(func).return_annotation, tuple[float, SimParams, float | None]
+        )
+        self.assertEqual(func(2.0, True), (2.0, SimParams(2.0, 3.0, 4.0), 4.0))
+        self.assertEqual(func(2.0, False), (2.0, SimParams(2.0, 3.0, 4.0), None))
+
     def test_optional_output_parameter_order(self):
         factors = {"required_a": 2, "optional_a": 3, "required_b": 5, "optional_b": 7}
         orders = (
@@ -1108,6 +1146,7 @@ class OutputArgumentLayoutTest(MathTestBase):
                 required = [name for name in order if name.startswith("required")]
                 optional = [name for name in order if name.startswith("optional")]
                 signature = inspect.signature(func)
+                self.assertIsNone(signature.return_annotation)
                 self.assertEqual(["x", *required, *optional], list(signature.parameters))
                 for name in required:
                     self.assertIs(inspect.Parameter.empty, signature.parameters[name].default)
