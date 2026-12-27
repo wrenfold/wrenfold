@@ -19,6 +19,7 @@ std::string generate_test_expressions(Generator gen) {
   generate_func(gen, code, &heaviside, "heaviside", arg("x"));
   generate_func(gen, code, &exclusive_or, "exclusive_or", arg("x"), arg("y"));
   generate_func(gen, code, &signum_test, "signum_test", arg("x"));
+  generate_func(gen, code, &integer_signum, "integer_signum", arg("x"));
   generate_func(gen, code, &abs_test, "abs_test", arg("x"));
   generate_func(gen, code, &floor_test, "floor_test", arg("x"));
   generate_func(gen, code, &cosh_test, "cosh_test", arg("x"));
@@ -46,6 +47,8 @@ std::string generate_test_expressions(Generator gen) {
   generate_func(gen, code, &nested_custom_type_1, "nested_custom_type_1", arg("c"), arg("p"));
   generate_func(gen, code, &nested_custom_type_2, "nested_custom_type_2", arg("x"), arg("y"),
                 arg("c"));
+  generate_func(
+      gen, code, [](symbolic::FancyAggregateType p) { return p; }, "return_custom_input", arg("p"));
   generate_func(gen, code, &external_function_call_1, "external_function_call_1", arg("x"),
                 arg("y"));
   generate_func(gen, code, &external_function_call_2, "external_function_call_2", arg("u"),

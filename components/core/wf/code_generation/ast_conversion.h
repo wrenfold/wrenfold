@@ -2,6 +2,7 @@
 // Copyright (c) 2024 Gareth Cross
 // For license information refer to accompanying LICENSE file.
 #pragma once
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -25,7 +26,11 @@ class ast_form_visitor {
  public:
   ast_form_visitor(const std::size_t value_width, const function_description& description)
       : value_width_(value_width),
-        signature_{description.name(), description.return_value_type(), description.arguments()} {}
+        signature_{description.name(), description.return_value_type(), description.arguments()} {
+    for (const argument& arg : signature_.arguments()) {
+      reserved_names_.insert(arg.name());
+    }
+  }
 
   // Convert a function, starting from `block`.
   ast::function_definition convert_function(ir::const_block_ptr block,
@@ -56,7 +61,11 @@ class ast_form_visitor {
 
   // Convert the value integer to the formatted variable name that will appear in code.
   std::string format_variable_name(const ir::const_value_ptr val) const {
-    return fmt::format("v{:0>{}}", val->name(), value_width_);
+    std::string name = fmt::format("v{:0>{}}", val->name(), value_width_);
+    for (std::size_t suffix = 1; reserved_names_.contains(name); ++suffix) {
+      name = fmt::format("v{:0>{}}_{}", val->name(), value_width_, suffix);
+    }
+    return name;
   }
 
   // Visit the operation type on `value`, and delegate to the appropriate method on self.
@@ -105,11 +114,11 @@ class ast_form_visitor {
   ast::ast_element operator()(const custom_type& c, const argument& arg,
                               std::size_t element_index) const;
 
-  static ast::ast_element make_field_access_sequence(ast::ast_element prev, const custom_type& c,
-                                                     std::size_t element_index);
-
   std::size_t value_width_;
   function_signature signature_;
+
+  // Argument, external function, and free symbol names referenced by the generated function.
+  std::unordered_set<std::string> reserved_names_;
 
   // Operations accrued in the current block.
   std::vector<ast::ast_element> operations_;
@@ -120,6 +129,9 @@ class ast_form_visitor {
   // Values for which we will make explicit declarations in the output code.
   std::unordered_set<ir::const_value_ptr> declared_values_;
 };
+
+// Construct a value by reading the registered fields of an existing custom object.
+construct_custom_type construct_from_fields(const custom_type& type, const ast_element& source);
 
 // Create function_definition from the intermediate representation:
 function_definition create_ast(const wf::control_flow_graph& ir,

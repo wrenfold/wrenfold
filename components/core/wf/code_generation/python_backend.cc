@@ -41,6 +41,17 @@ class numpy_backend final : public array_backend {
     return fmt::format("{}({})", dtype(type, width), value);
   }
 
+  std::string call_math(const std_math_function function, const std::span<const std::string> args,
+                        const python_generator_float_width width) const override {
+    auto call = python_backend::call_math(function, args, width);
+    // NumPy returns floats for floating inputs, but the IR uses these results
+    // in integer arithmetic. Cast before a subsequent operation can lose bits.
+    if (function == std_math_function::floor || function == std_math_function::signum) {
+      return convert_scalar(call, numeric_primitive_type::integral, width);
+    }
+    return call;
+  }
+
   std::string assign_matrix(const std::string_view destination,
                             const std::string_view value) const override {
     // Reshape the result: reshaping a strided destination can create a copy and lose the write.

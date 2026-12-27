@@ -234,6 +234,49 @@ class PythonCodeGenerationTestBase(MathTestBase):
         np.testing.assert_allclose(desired=rv_sym, actual=rv_num, rtol=1.0e-6)
         np.testing.assert_allclose(desired=oa_sym["J_theta"], actual=J_theta_num, rtol=1.0e-6)
 
+    def test_temporary_names_match_inputs(self):
+        """Temporary declarations must not overwrite inputs, including suffixed names."""
+
+        def add(v01: wf.FloatScalar, x: wf.FloatScalar):
+            return v01 + x
+
+        def add_suffixed(
+            v01: wf.FloatScalar, v01_1: wf.FloatScalar, v01_2: wf.FloatScalar, x: wf.FloatScalar
+        ):
+            return v01 + v01_1 + v01_2 + x
+
+        def conditional(v000: wf.FloatScalar, v001: wf.FloatScalar):
+            return sym.where(v000 > v001, v000 - v001, v001 - v000)
+
+        for func, args, expected in [
+            (add, (2.0, 3.0), 5.0),
+            (add_suffixed, (1.0, 2.0, 4.0, 8.0), 15.0),
+            (conditional, (2.0, 3.0), 1.0),
+            (conditional, (3.0, 2.0), 1.0),
+            (conditional, (2.0, 2.0), 0.0),
+        ]:
+            with self.subTest(func=func.__name__, args=args):
+                generated = self._generator(func)
+                np.testing.assert_allclose(generated(*args), expected, rtol=1.0e-6)
+
+    def test_temporary_names_match_outputs(self):
+        """Required and optional output names must also be reserved for assignments."""
+
+        def outputs(x: wf.FloatScalar, y: wf.FloatScalar):
+            return [
+                wf.ReturnValue(x + y),
+                wf.OutputArg(sym.vector(x - y), "v000"),
+                wf.OutputArg(sym.vector(x * y), "v001", is_optional=True),
+            ]
+
+        generated = self._generator(outputs)
+        for x, y in [(2.0, 3.0), (3.0, 2.0), (-2.0, 3.0), (0.0, 0.0)]:
+            with self.subTest(x=x, y=y):
+                result, required, optional = generated(x, y)
+                np.testing.assert_allclose(result, x + y, rtol=1.0e-6)
+                np.testing.assert_allclose(required, [[x - y]], rtol=1.0e-6)
+                np.testing.assert_allclose(optional, [[x * y]], rtol=1.0e-6)
+
     def test_logarithm_magnitude(self):
         """The magnitude of log(exp(x)) must remain nonnegative for negative x."""
 
@@ -686,6 +729,74 @@ class NumPyCodeGenerationTestBase(PythonCodeGenerationTestBase):
 
             return wrapped_func_capture_output_args
 
+    def test_temporary_names_match_free_symbols(self):
+        def add(x: wf.FloatScalar):
+            return x + sym.symbol("v01")
+
+        def add_suffixed(v01: wf.FloatScalar):
+            return v01 + sym.symbol("v01_1")
+
+        for func, name in ((add, "v01"), (add_suffixed, "v01_1")):
+            with self.subTest(name=name):
+                generated = self._generator(func, context={name: 10.0})
+                self.assertEqual(12.0, generated(2.0))
+
+    def test_temporary_names_match_external_functions(self):
+        """Reserve external names before naming temporaries, including across branches."""
+
+        def make_functions(names: tuple[str, ...]):
+            externals = [
+                external_functions.declare_external_function(
+                    name, arguments=[("x", wf.FloatScalar)], return_type=wf.FloatScalar
+                )
+                for name in names
+            ]
+
+            def call_external(v01: wf.FloatScalar, x: wf.FloatScalar, y: wf.FloatScalar):
+                value = x + y
+                result = value
+                for external in externals:
+                    result += external(value)
+                return result
+
+            def conditional(v01: wf.FloatScalar, x: wf.FloatScalar, y: wf.FloatScalar):
+                value = x + y
+                return sym.where(x > y, externals[0](value) + value, value)
+
+            return call_external, conditional
+
+        for names in (("v01_1",), ("v01_1", "v01_2"), ("v00",)):
+            call_external, conditional = make_functions(names)
+            context = {name: lambda value: 2 * value for name in names}
+            for convert_ternaries in (False, True):
+                cases = (
+                    (call_external, 2.0, 3.0, 5 * (1 + 2 * len(names))),
+                    (conditional, 2.0, 3.0, 5.0),
+                    (conditional, 3.0, 2.0, 15.0),
+                )
+                for func, x, y, expected in cases:
+                    with self.subTest(
+                        names=names, func=func.__name__, convert_ternaries=convert_ternaries
+                    ):
+                        generated = self._generator(
+                            func, context=context, convert_ternaries=convert_ternaries
+                        )
+                        np.testing.assert_allclose(generated(99.0, x, y), expected)
+
+    def test_integral_math_results(self):
+        def unchanged(n: wf.IntScalar, x: wf.FloatScalar):
+            return sym.vector(
+                sym.iverson(sym.eq(n + sym.floor(x), n)),
+                sym.iverson(sym.eq(n + sym.sign(x), n)),
+            )
+
+        generated = self._generator(unchanged)
+        # Floating-point promotion would round n + 1 back to n at 2**53.
+        for n, x in ((2**53, 1.25), (-(2**53), -0.25)):
+            np.testing.assert_array_equal(generated(n, x), [[0], [0]])
+        np.testing.assert_array_equal(generated(2**53, 0.25), [[1], [0]])
+        np.testing.assert_array_equal(generated(2**53, 0.0), [[1], [1]])
+
     def test_external_function_call_np(self):
         """
         Test calling an external function via a generated python method.
@@ -985,6 +1096,44 @@ class PyTorchCodeGenerationTest(PythonCodeGenerationTestBase):
 class OutputArgumentLayoutTest(MathTestBase):
     """Output arguments support different declaration orders and array layouts."""
 
+    def test_single_output_annotations(self):
+        def scalar(x: wf.FloatScalar):
+            return [wf.OutputArg(x + 1, "y")]
+
+        def matrix(x: wf.FloatScalar):
+            return [wf.OutputArg(sym.vector(x, x + 1), "y")]
+
+        def optional(x: wf.FloatScalar):
+            return [wf.OutputArg(x + 1, "y", is_optional=True)]
+
+        func, _ = wf.generate_python(scalar)
+        self.assertIs(inspect.signature(func).return_annotation, float)
+        self.assertEqual(func(2.0), 3.0)
+
+        func, _ = wf.generate_python(matrix)
+        self.assertIs(inspect.signature(func).return_annotation, np.ndarray)
+        np.testing.assert_array_equal(func(2.0), [[2.0], [3.0]])
+
+        func, _ = wf.generate_python(optional)
+        self.assertEqual(inspect.signature(func).return_annotation, float | None)
+        self.assertIsNone(func(2.0, False))
+        self.assertEqual(func(2.0, True), 3.0)
+
+    def test_mixed_output_annotations(self):
+        def mixed(x: wf.FloatScalar):
+            return [
+                wf.ReturnValue(x),
+                wf.OutputArg(SimParamsSymbolic(x, x + 1, x + 2), "params"),
+                wf.OutputArg(x * 2, "scaled", is_optional=True),
+            ]
+
+        func, _ = wf.generate_python(mixed, context={"SimParamsSymbolic": SimParams})
+        self.assertEqual(
+            inspect.signature(func).return_annotation, tuple[float, SimParams, float | None]
+        )
+        self.assertEqual(func(2.0, True), (2.0, SimParams(2.0, 3.0, 4.0), 4.0))
+        self.assertEqual(func(2.0, False), (2.0, SimParams(2.0, 3.0, 4.0), None))
+
     def test_optional_output_parameter_order(self):
         factors = {"required_a": 2, "optional_a": 3, "required_b": 5, "optional_b": 7}
         orders = (
@@ -1011,6 +1160,7 @@ class OutputArgumentLayoutTest(MathTestBase):
                 required = [name for name in order if name.startswith("required")]
                 optional = [name for name in order if name.startswith("optional")]
                 signature = inspect.signature(func)
+                self.assertIsNone(signature.return_annotation)
                 self.assertEqual(["x", *required, *optional], list(signature.parameters))
                 for name in required:
                     self.assertIs(inspect.Parameter.empty, signature.parameters[name].default)
