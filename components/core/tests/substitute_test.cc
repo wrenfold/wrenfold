@@ -169,6 +169,26 @@ TEST(SubstituteTest, TestMultiplications) {
   ASSERT_IDENTICAL(pow(y, z) * w, (pow(y, z) * w).subs(y * w, 5));
 }
 
+TEST(SubstituteTest, PartialMatchesLeaveReplacementIntact) {
+  const auto [x, y, z] = make_symbols("x", "y", "z");
+
+  const scalar_expr sum = x + y;
+  ASSERT_IDENTICAL(z + sin(sum), (sum + z).subs(sum, sin(sum)));
+  ASSERT_IDENTICAL(sin(sum) + sin(sin(sum)), (sum + sin(sum)).subs(sum, sin(sum)));
+
+  const scalar_expr product = x * y;
+  ASSERT_IDENTICAL(z * sin(product), (product * z).subs(product, sin(product)));
+  ASSERT_IDENTICAL(sin(product) * sin(sin(product)),
+                   (product * sin(product)).subs(product, sin(product)));
+
+  const scalar_expr square = pow(x, 2);
+  ASSERT_IDENTICAL(pow(sin(square), 2), pow(x, 4).subs(square, sin(square)));
+
+  const scalar_expr power = pow(x, y);
+  ASSERT_IDENTICAL(pow(sin(power), 2) * pow(x, sin(sin(power))),
+                   pow(x, 2 * y + sin(power)).subs(power, sin(power)));
+}
+
 TEST(SubstituteTest, TestMatrix) {
   const auto [a, b, c] = make_symbols("a", "b", "c");
   const matrix_expr m0 = make_vector(a + b, c + sin(b), 22 + c);
