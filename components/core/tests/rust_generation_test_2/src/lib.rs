@@ -29,6 +29,14 @@ pub mod types {
 }
 
 #[test]
+fn test_integer_math() {
+    let n = -3_i64;
+    let x = 0.75_f64;
+    let expected = (n as f64).sin() + 2.0_f64.ln() + x.atan2(1.0) + (n as f64).atan2(x);
+    approx::assert_abs_diff_eq!(generated::integer_math(n, x), expected, epsilon = 1.0e-14);
+}
+
+#[test]
 fn test_keyword_arguments() {
     let input = nalgebra::Vector2::new(3.0, 5.0);
     let mut sum = 0.0;

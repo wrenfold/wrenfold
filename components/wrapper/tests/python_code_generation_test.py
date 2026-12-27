@@ -805,6 +805,20 @@ class NumPyCodeGenerationTestBase(PythonCodeGenerationTestBase):
                         )
                         np.testing.assert_allclose(generated(99.0, x, y), expected)
 
+    def test_integral_math_results(self):
+        def unchanged(n: wf.IntScalar, x: wf.FloatScalar):
+            return sym.vector(
+                sym.iverson(sym.eq(n + sym.floor(x), n)),
+                sym.iverson(sym.eq(n + sym.sign(x), n)),
+            )
+
+        generated = self._generator(unchanged)
+        # Floating-point promotion would round n + 1 back to n at 2**53.
+        for n, x in ((2**53, 1.25), (-(2**53), -0.25)):
+            np.testing.assert_array_equal(generated(n, x), [[0], [0]])
+        np.testing.assert_array_equal(generated(2**53, 0.25), [[1], [0]])
+        np.testing.assert_array_equal(generated(2**53, 0.0), [[1], [1]])
+
     def test_external_function_call_np(self):
         """
         Test calling an external function via a generated python method.
@@ -1104,6 +1118,44 @@ class PyTorchCodeGenerationTest(PythonCodeGenerationTestBase):
 class OutputArgumentLayoutTest(MathTestBase):
     """Output arguments support different declaration orders and array layouts."""
 
+    def test_single_output_annotations(self):
+        def scalar(x: wf.FloatScalar):
+            return [wf.OutputArg(x + 1, "y")]
+
+        def matrix(x: wf.FloatScalar):
+            return [wf.OutputArg(sym.vector(x, x + 1), "y")]
+
+        def optional(x: wf.FloatScalar):
+            return [wf.OutputArg(x + 1, "y", is_optional=True)]
+
+        func, _ = wf.generate_python(scalar)
+        self.assertIs(inspect.signature(func).return_annotation, float)
+        self.assertEqual(func(2.0), 3.0)
+
+        func, _ = wf.generate_python(matrix)
+        self.assertIs(inspect.signature(func).return_annotation, np.ndarray)
+        np.testing.assert_array_equal(func(2.0), [[2.0], [3.0]])
+
+        func, _ = wf.generate_python(optional)
+        self.assertEqual(inspect.signature(func).return_annotation, float | None)
+        self.assertIsNone(func(2.0, False))
+        self.assertEqual(func(2.0, True), 3.0)
+
+    def test_mixed_output_annotations(self):
+        def mixed(x: wf.FloatScalar):
+            return [
+                wf.ReturnValue(x),
+                wf.OutputArg(SimParamsSymbolic(x, x + 1, x + 2), "params"),
+                wf.OutputArg(x * 2, "scaled", is_optional=True),
+            ]
+
+        func, _ = wf.generate_python(mixed, context={"SimParamsSymbolic": SimParams})
+        self.assertEqual(
+            inspect.signature(func).return_annotation, tuple[float, SimParams, float | None]
+        )
+        self.assertEqual(func(2.0, True), (2.0, SimParams(2.0, 3.0, 4.0), 4.0))
+        self.assertEqual(func(2.0, False), (2.0, SimParams(2.0, 3.0, 4.0), None))
+
     def test_optional_output_parameter_order(self):
         factors = {"required_a": 2, "optional_a": 3, "required_b": 5, "optional_b": 7}
         orders = (
@@ -1130,6 +1182,7 @@ class OutputArgumentLayoutTest(MathTestBase):
                 required = [name for name in order if name.startswith("required")]
                 optional = [name for name in order if name.startswith("optional")]
                 signature = inspect.signature(func)
+                self.assertIsNone(signature.return_annotation)
                 self.assertEqual(["x", *required, *optional], list(signature.parameters))
                 for name in required:
                     self.assertIs(inspect.Parameter.empty, signature.parameters[name].default)

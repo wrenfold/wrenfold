@@ -202,6 +202,15 @@ ir::value_ptr ir_form_visitor::operator()(const built_in_function_invocation& fu
   // Convert args to values:
   auto args = transform_map<absl::InlinedVector<ir::value_ptr, 4>>(func, *this);
 
+  // Transcendental functions require floating-point operands, including both
+  // arguments to atan2. Keep integer inputs exact for abs, signum and floor.
+  if (enum_value != std_math_function::abs && enum_value != std_math_function::signum &&
+      enum_value != std_math_function::floor) {
+    for (auto& arg : args) {
+      arg = maybe_cast(arg, numeric_primitive_type::floating_point);
+    }
+  }
+
   const numeric_primitive_type numeric_type = std_function_output_type(enum_value, args);
   return push_operation(ir::call_std_function{enum_value}, numeric_type, args);
 }
