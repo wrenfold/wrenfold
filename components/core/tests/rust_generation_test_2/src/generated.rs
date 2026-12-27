@@ -44,3 +44,18 @@ where
     y: v001
   };
 }
+
+#[inline]
+#[allow(non_snake_case, clippy::unused_unit, clippy::collapsible_else_if, clippy::needless_late_init, clippy::neg_multiply, unused_variables, unused_parens)]
+pub fn integer_math<>(n: i64, x: f64) -> f64
+{
+  // Operation counts:
+  // add: 3
+  // call: 4
+  // total: 7
+  
+  let v000: i64 = n;
+  let v002: f64 = (v000) as f64;
+  let v001: f64 = x;
+  (v002).atan2(v001) + (v001).atan2((1i64) as f64) + ((2i64) as f64).ln() + (v002).sin()
+}
