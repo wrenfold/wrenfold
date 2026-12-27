@@ -148,6 +148,24 @@ class InvalidType3:
 
 
 class CodeGenerationWrapperTest(MathTestBase):
+    def test_rust_forbidden_raw_identifiers(self):
+        scalar = type_info.ScalarType(type_info.NumericType.Float)
+        for name in ("_", "crate", "self", "Self", "super"):
+            with self.subTest(name=name):
+                desc = wf.FunctionDescription("identity")
+                desc.set_return_value(desc.add_input_argument(name, scalar))
+                with self.assertRaisesRegex(exceptions.InvalidArgumentError, f"`{name}`"):
+                    wf.RustGenerator().generate(wf.transpile(desc))
+
+    def test_cpp_minimum_integer(self):
+        def below_minimum(n: wf.IntScalar):
+            return sym.iverson(n < -(2**63))
+
+        # The magnitude of INT64_MIN cannot be written as a signed decimal literal.
+        code = wf.generate_function(below_minimum, generator=wf.CppGenerator())
+        self.assertNotIn("9223372036854775808", code)
+        self.assertIn("INT64_MIN", code)
+
     def test_cpp_helper_name_collisions(self):
         scalar = type_info.ScalarType(type_info.NumericType.Float)
         for name in ("_x", "Scalar", "T0"):

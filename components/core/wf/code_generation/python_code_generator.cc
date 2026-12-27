@@ -257,6 +257,12 @@ std::string python_code_generator::operator()(const ast::function_signature& sig
     }
   }
 
+  // Follow the runtime return order: the explicit return value, then output arguments.
+  std::vector<std::string> return_types;
+  if (signature.return_type()) {
+    return_types.push_back(std::visit(*this, *signature.return_type()));
+  }
+
   std::vector<std::string> args{};
   std::vector<std::string> optional_args{};
   args.reserve(signature.num_arguments());
@@ -268,12 +274,15 @@ std::string python_code_generator::operator()(const ast::function_signature& sig
     } else if (arg.direction() == argument_direction::output) {
       if (use_output_arguments_) {
         args.push_back(fmt::format("{}: {}", arg.name(), formatted_type));
+      } else {
+        return_types.push_back(formatted_type);
       }
     } else if (arg.direction() == argument_direction::optional_output) {
       if (use_output_arguments_) {
         optional_args.push_back(fmt::format("{}: {} | None = None", arg.name(), formatted_type));
       } else {
         args.push_back(fmt::format("compute_{}: bool", arg.name()));
+        return_types.push_back(fmt::format("{} | None", formatted_type));
       }
     }
   }
@@ -282,32 +291,11 @@ std::string python_code_generator::operator()(const ast::function_signature& sig
     args.push_back(std::move(arg));
   }
 
-  std::vector<std::string> output_arg_ret_annotations;
-  if (!use_output_arguments_) {
-    output_arg_ret_annotations.reserve(signature.num_arguments());
-    for (const auto& arg : signature.arguments()) {
-      if (!arg.is_input()) {
-        if (arg.is_optional()) {
-          output_arg_ret_annotations.push_back(
-              fmt::format("{} | None", python_matrix_type_from_target(target_)));
-        } else {
-          output_arg_ret_annotations.emplace_back(python_matrix_type_from_target(target_));
-        }
-      }
-    }
-  }
-
   std::string return_annotation = "None";
-  if (signature.return_type()) {
-    auto return_type = std::visit(*this, *signature.return_type());
-    if (!output_arg_ret_annotations.empty()) {
-      return_annotation =
-          fmt::format("tuple[{}, {}]", return_type, fmt::join(output_arg_ret_annotations, ", "));
-    } else {
-      return_annotation = std::move(return_type);
-    }
-  } else if (!output_arg_ret_annotations.empty()) {
-    return_annotation = fmt::format("tuple[{}]", fmt::join(output_arg_ret_annotations, ", "));
+  if (return_types.size() == 1) {
+    return_annotation = std::move(return_types.front());
+  } else if (!return_types.empty()) {
+    return_annotation = fmt::format("tuple[{}]", fmt::join(return_types, ", "));
   }
   return fmt::format("def {}({}) -> {}:", signature.name(), fmt::join(args, ", "),
                      return_annotation);
@@ -439,9 +427,16 @@ constexpr static std::string_view python_string_from_std_math_function(
 }
 
 std::string python_code_generator::operator()(const ast::call_std_function& x) const {
-  return fmt::format("{}.{}({})", python_module_prefix_from_target(target_),
-                     python_string_from_std_math_function(x.function),
-                     fmt::join(x.args | std::views::transform(*this), ", "));
+  auto call = fmt::format("{}.{}({})", python_module_prefix_from_target(target_),
+                          python_string_from_std_math_function(x.function),
+                          fmt::join(x.args | std::views::transform(*this), ", "));
+  // NumPy returns floats for floating inputs, but the IR uses these results
+  // in integer arithmetic. Cast before a subsequent operation can lose bits.
+  if (target_ == python_generator_target::numpy &&
+      (x.function == std_math_function::floor || x.function == std_math_function::signum)) {
+    return format_scalar_type_cast(target_, call, numeric_primitive_type::integral, float_width_);
+  }
+  return call;
 }
 
 std::string python_code_generator::operator()(const ast::cast& x) const {

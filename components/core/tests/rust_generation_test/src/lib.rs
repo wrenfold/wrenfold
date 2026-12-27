@@ -145,12 +145,20 @@ fn test_exclusive_or() {
 
 #[test]
 fn test_signum() {
+    assert_eq!(0.0, generated::signum_test(f64::NAN));
     assert_eq!(0.0, generated::signum_test(0.0));
     assert_eq!(0.0, generated::signum_test(-0.0));
     assert_eq!(1.0, generated::signum_test(1.0e-16));
     assert_eq!(-1.0, generated::signum_test(-1.0e-16));
     assert_eq!(1.0, generated::signum_test(9.8));
     assert_eq!(-1.0, generated::signum_test(-12.1));
+}
+
+#[test]
+fn test_scaled_signum() {
+    assert_eq!(-4.0, generated::scaled_signum(-2.0));
+    assert_eq!(0.0, generated::scaled_signum(0.0));
+    assert_eq!(4.0, generated::scaled_signum(2.0));
 }
 
 #[test]
@@ -375,6 +383,24 @@ fn test_custom_type_3() {
 }
 
 #[test]
+fn test_return_custom_input() {
+    let input = types::FancyAggregateType {
+        pt: types::Point2d::new(1.0, 2.0),
+        circle: types::Circle {
+            center: types::Point2d::new(3.0, 4.0),
+            radius: 5.0,
+        },
+        matrix: na::Vector2::new(6.0, 7.0),
+        scalar: 8.0,
+    };
+    let returned = generated::return_custom_input(&input);
+    assert_eq!(returned.pt.to_vector(), input.pt.to_vector());
+    assert_eq!(returned.circle.to_vector(), input.circle.to_vector());
+    assert_eq!(returned.matrix, input.matrix);
+    assert_eq!(returned.scalar, input.scalar);
+}
+
+#[test]
 fn test_nested_custom_type_1() {
     let c1 = types::Circle {
         center: types::Point2d::new(-0.25, 0.5),
@@ -567,6 +593,13 @@ fn test_external_function_call_6() {
         generated::external_function_call_6(-3.5, 4.75).to_vector(),
         epsilon = 1.0e-15
     );
+}
+
+#[test]
+fn test_integer_signum() {
+    for (x, expected) in [(i64::MIN, -1), (-1, -1), (0, 0), (1, 1), (i64::MAX, 1)] {
+        assert_eq!(generated::integer_signum(x), expected);
+    }
 }
 
 #[test]

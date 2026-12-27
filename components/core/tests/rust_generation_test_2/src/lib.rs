@@ -28,6 +28,27 @@ pub mod types {
     }
 }
 
+#[test]
+fn test_integer_math() {
+    let n = -3_i64;
+    let x = 0.75_f64;
+    let expected = (n as f64).sin() + 2.0_f64.ln() + x.atan2(1.0) + (n as f64).atan2(x);
+    approx::assert_abs_diff_eq!(generated::integer_math(n, x), expected, epsilon = 1.0e-14);
+}
+
+#[test]
+fn test_keyword_arguments() {
+    let input = nalgebra::Vector2::new(3.0, 5.0);
+    let mut sum = 0.0;
+    let mut point = types::StructType { x: 0.0, y: 0.0 };
+    let mut scaled = nalgebra::Vector2::zeros();
+
+    generated::r#match(2.0, &input, &mut sum, &mut point, Some(&mut scaled));
+    assert_eq!(sum, 5.0);
+    assert_eq!((point.x, point.y), (5.0, 2.0));
+    assert_eq!(scaled, nalgebra::Vector2::new(6.0, 10.0));
+}
+
 #[cfg(test)]
 pub mod external {
     use crate::types::StructType;

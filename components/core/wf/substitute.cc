@@ -48,22 +48,9 @@ struct substitute_visitor_base {
       }
 
       if constexpr (Derived::performs_partial_substitution) {
-        // The derived type supports looking for partial matches, so try that:
-        scalar_expr partial_sub =
-            static_cast<Derived&>(*this).attempt_partial(input_expression, other);
-
-        // Irrespective of whether that succeeded, one of the children may still contain the
-        // expression we are searching for as well:
-        return visit(partial_sub, [this, &partial_sub](const auto& arg) {
-          using T = std::decay_t<decltype(arg)>;
-          if constexpr (T::is_leaf_node) {
-            // This type has no children, so return the input expression unmodified:
-            return partial_sub;
-          } else {
-            // This type does have children, so apply to all of them:
-            return arg.map_children(static_cast<Derived&>(*this));
-          }
-        });
+        if (auto result = static_cast<Derived&>(*this).attempt_partial(other)) {
+          return *std::move(result);
+        }
       }
     }
     // If these expressions don't match, and the target has no sub-expressions, we can stop here.
@@ -100,8 +87,7 @@ struct substitute_add_visitor
   substitute_add_visitor(const addition& target, const scalar_expr& replacement)
       : substitute_visitor_base(target, replacement), target_parts(target) {}
 
-  scalar_expr attempt_partial(const scalar_expr& input_expression,
-                              const addition& candidate) const {
+  std::optional<scalar_expr> attempt_partial(const addition& candidate) {
     // Create map representation for the input:
     addition_parts input_parts{candidate};
 
@@ -109,7 +95,7 @@ struct substitute_add_visitor
       if (input_parts.coeff != target_parts.coeff) {
         // Don't allow substitutions that perform float operations.
         // (Unless the float coefficients match exactly, then we allow it.)
-        return input_expression;
+        return std::nullopt;
       } else {
         // The float components match, so subtract it out and proceed w/ the rest of the
         // replacement:
@@ -122,7 +108,7 @@ struct substitute_add_visitor
       auto it = input_parts.terms.find(target_mul);
       if (it == input_parts.terms.end() || !it->second.is_identical_to(target_coeff)) {
         // One of the terms in the target is missing in the input, so we can't substitute:
-        return input_expression;
+        return std::nullopt;
       }
       input_parts.terms.erase(it);  //  Remove it from the input.
     }
@@ -132,9 +118,8 @@ struct substitute_add_visitor
       input_parts.add_terms(-std::visit([](auto x) { return scalar_expr(x); }, target_parts.coeff));
     }
 
-    // Add in the replacement and build a new addition:
-    input_parts.add_terms(replacement_);
-    return input_parts.create_addition();
+    // Visit unmatched terms before inserting the replacement, which may contain the target.
+    return (*this)(input_parts.create_addition()) + replacement_;
   }
 
  private:
@@ -151,8 +136,7 @@ struct substitute_mul_visitor
   substitute_mul_visitor(const multiplication& target, const scalar_expr& replacement)
       : substitute_visitor_base(target, replacement), target_parts(target, true) {}
 
-  scalar_expr attempt_partial(const scalar_expr& input_expression,
-                              const multiplication& candidate) const {
+  std::optional<scalar_expr> attempt_partial(const multiplication& candidate) {
     // Take this multiplication and break it into constituent parts.
     // TODO: Should we just store multiplications pre-factored in this format?
     multiplication_parts input_parts{candidate, true};
@@ -161,7 +145,7 @@ struct substitute_mul_visitor
       if (input_parts.coeff() != target_parts.coeff()) {
         // Don't allow substitutions that perform float operations.
         // (Unless the float coefficients match exactly, then we allow it.)
-        return input_expression;
+        return std::nullopt;
       } else {
         // The float components match, so divide it out and proceed w/ the rest of the replacement:
         input_parts.coeff() = integer_constant{1};
@@ -174,7 +158,7 @@ struct substitute_mul_visitor
     for (const auto& [base, exponent] : target_parts.terms()) {
       const auto it = input_parts.terms().find(base);
       if (it == input_parts.terms().end()) {
-        return input_expression;
+        return std::nullopt;
       }
 
       // See how many times we can divide term into the target expression
@@ -201,27 +185,24 @@ struct substitute_mul_visitor
         }
       } else {
         // If we can't get an integer multiple, this division won't work.
-        return input_expression;
+        return std::nullopt;
       }
     }
 
     // Deduct the replaced expression from the input:
     const integer_constant max_valid_exponent = max_valid_integer_exponent.value();
+    if (max_valid_exponent.is_zero()) {
+      return std::nullopt;
+    }
     for (const auto& [base, exponent] : target_parts.terms()) {
       auto it = input_parts.terms().find(base);
       WF_ASSERT(it != input_parts.terms().end());
       it->second = it->second - (exponent * max_valid_exponent.value());
     }
 
-    // Insert the replacement
-    const scalar_expr replacement_exp(max_valid_exponent);
-    if (const auto [it, was_inserted] = input_parts.terms().emplace(replacement_, replacement_exp);
-        !was_inserted) {
-      it->second = it->second + replacement_exp;
-    }
-
     input_parts.normalize_coefficients();
-    return std::move(input_parts).create_multiplication();
+    const scalar_expr remainder = std::move(input_parts).create_multiplication();
+    return (*this)(remainder)*pow(replacement_, scalar_expr(max_valid_exponent));
   }
 
  protected:
@@ -238,14 +219,14 @@ struct substitute_pow_visitor
   substitute_pow_visitor(const power& target, const scalar_expr& replacement)
       : substitute_visitor_base(target, replacement) {}
 
-  scalar_expr attempt_partial(const scalar_expr& input_expression, const power& candidate) const {
+  std::optional<scalar_expr> attempt_partial(const power& candidate) {
     const scalar_expr& target_base = target_.base();
     const scalar_expr& target_exponent = target_.exponent();
     const scalar_expr& candidate_base = candidate.base();
 
     // If the bases don't match, there can't be a valid substitution:
     if (!target_base.is_identical_to(candidate_base)) {
-      return input_expression;
+      return std::nullopt;
     }
 
     // If the exponent is an addition, it might contain a multiple of our target exponent.
@@ -265,14 +246,15 @@ struct substitute_pow_visitor
           parts.terms.erase(it);
           // Put the exponent back together and swap in the replacement:
           scalar_expr new_exponent = parts.create_addition();
-          return power::create(replacement_, ratio) * power::create(candidate_base, new_exponent);
+          return power::create(replacement_, ratio) *
+                 power::create(candidate_base, (*this)(new_exponent));
         } else if (const rational_constant* const as_rational =
                        get_if<const rational_constant>(ratio);
                    as_rational != nullptr) {
           const auto [int_part, _] = as_rational->normalized();
           if (int_part.is_zero()) {
             // If int_part is zero, the rest of this logic just wastes time.
-            return input_expression;
+            return std::nullopt;
           }
           // Subtract the integer part from the exponent.
           // For example, this would handle the replacement:
@@ -280,7 +262,7 @@ struct substitute_pow_visitor
           it->second = it->second - target_exp_coeff * int_part.value();
           scalar_expr new_exponent = parts.create_addition();
           return power::create(replacement_, int_part.value()) *
-                 power::create(candidate_base, new_exponent);
+                 power::create(candidate_base, (*this)(new_exponent));
         }
       }
     } else {
@@ -296,14 +278,15 @@ struct substitute_pow_visitor
         const auto [int_part, frac_remainder] = as_rational->normalized();
         if (int_part.is_zero()) {
           // Can't do a full division
-          return input_expression;
+          return std::nullopt;
         }
         return power::create(replacement_, int_part.value()) *
-               power::create(candidate_base, target_exponent * scalar_expr(frac_remainder));
+               power::create(candidate_base,
+                             (*this)(target_exponent * scalar_expr(frac_remainder)));
       }
     }
 
-    return input_expression;
+    return std::nullopt;
   }
 };
 

@@ -4,7 +4,7 @@ import argparse
 import dataclasses
 
 import wrenfold as wf
-from wrenfold import ast, type_info
+from wrenfold import ast, sym, type_info
 from wrenfold.external_functions import declare_external_function
 
 
@@ -45,6 +45,18 @@ def lookup_and_compute_inner_product(
     first = vector_interpolate_access(vec=vec, x=a)
     second = vector_interpolate_access(vec=vec, x=b)
     return first.x * second.x + first.y * second.y
+
+
+def integer_math(n: wf.IntScalar, x: wf.FloatScalar):
+    return sym.sin(n) + sym.log(2) + sym.atan2(x, 1) + sym.atan2(n, x)
+
+
+def keyword_arguments(ref: wf.FloatScalar, move: wf.Vector2):
+    return [
+        wf.OutputArg(ref + move[0], name="dyn"),
+        wf.OutputArg(StructType(move[1], ref), name="box"),
+        wf.OutputArg(move * ref, name="gen", is_optional=True),
+    ]
 
 
 class CustomCppGenerator(wf.CppGenerator):
@@ -97,6 +109,10 @@ def main(args: argparse.Namespace):
         code = generator.generate(definitions)
         code = generator.apply_preamble(code=code, namespace="gen")
     else:
+        definitions.append(
+            wf.transpile(wf.create_function_description(keyword_arguments, name="match"))
+        )
+        definitions.append(wf.transpile(wf.create_function_description(integer_math)))
         code = CustomRustGenerator().generate(definitions)
         code = CustomRustGenerator.apply_preamble(code=code)
 
