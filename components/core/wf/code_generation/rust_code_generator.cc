@@ -264,7 +264,7 @@ std::string rust_code_generator::operator()(const ast::call_std_function& x) con
       if (x.first_arg_type == numeric_primitive_type::integral) {
         return fmt::format("({}).signum()", make_view(x[0]));
       }
-      return fmt::format("(0.0f64 < {arg}) as i64 - ({arg} < 0.0f64) as i64",
+      return fmt::format("((0.0f64 < {arg}) as i64 - ({arg} < 0.0f64) as i64)",
                          fmt::arg("arg", make_view(x[0])));
     case std_math_function::floor:
       return fmt::format("({}).floor() as i64", make_view(x[0]));
