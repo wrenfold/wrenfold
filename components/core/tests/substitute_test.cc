@@ -106,6 +106,27 @@ TEST(SubstituteTest, TestAdditions) {
   ASSERT_IDENTICAL(cos(w) * log(w - 2), (cos(x + y - 3) * log(x + y - 5)).subs(x + y - 3, w));
 }
 
+TEST(SubstituteTest, PartialMatchesRequireEqualFloatCoefficients) {
+  const auto [x, y, z] = make_symbols("x", "y", "z");
+
+  ASSERT_IDENTICAL(x + y, (x + y).subs(x + 0.5, z));
+  ASSERT_IDENTICAL(x + y + 1_s / 2, (x + y + 1_s / 2).subs(x + 0.5, z));
+  ASSERT_IDENTICAL(z + y, (x + y + 0.5).subs(x + 0.5, z));
+
+  ASSERT_IDENTICAL(2 * x * y, (2 * x * y).subs(0.5 * x, z));
+  ASSERT_IDENTICAL(x * y / 2, (x * y / 2).subs(0.5 * x, z));
+  ASSERT_IDENTICAL(y * z, (0.5 * x * y).subs(0.5 * x, z));
+}
+
+TEST(SubstituteTest, MatchedFloatFactorCanBeUsedOnce) {
+  const auto [x, y, z] = make_symbols("x", "y", "z");
+
+  ASSERT_IDENTICAL(x * z, (2.5 * pow(x, 2)).subs(2.5 * x, z));
+  ASSERT_IDENTICAL(2.5 / x, (2.5 / x).subs(2.5 * x, z));
+  ASSERT_IDENTICAL(2.5 * sqrt(x), (2.5 * sqrt(x)).subs(2.5 * x, z));
+  ASSERT_IDENTICAL(2.5 * x / y, (2.5 * x / y).subs(2.5 * x * y, z));
+}
+
 TEST(SubstituteTest, TestMultiplications) {
   const auto [w, x, y, z] = make_symbols("w", "x", "y", "z");
 
