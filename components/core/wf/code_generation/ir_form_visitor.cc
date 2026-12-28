@@ -202,6 +202,12 @@ ir::value_ptr ir_form_visitor::operator()(const built_in_function_invocation& fu
   // Convert args to values:
   auto args = transform_map<absl::InlinedVector<ir::value_ptr, 4>>(func, *this);
 
+  // An integral value is already its floor. A floating-point round trip can lose low bits.
+  if (enum_value == std_math_function::floor &&
+      args.front()->numeric_type() == numeric_primitive_type::integral) {
+    return args.front();
+  }
+
   // Transcendental functions require floating-point operands, including both
   // arguments to atan2. Keep integer inputs exact for abs, signum and floor.
   if (enum_value != std_math_function::abs && enum_value != std_math_function::signum &&
