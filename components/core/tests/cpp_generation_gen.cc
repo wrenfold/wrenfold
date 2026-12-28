@@ -72,6 +72,13 @@ int main() {
 #endif
   std::string functions = generate_test_expressions(generator);
   generate_func(
+      generator, functions,
+      [](ta::int_scalar_expr i, scalar_expr f) {
+        return ta::static_matrix<6, 1>{iverson(i == f), iverson(i < f), iverson(i <= f),
+                                       iverson(f == i), iverson(f < i), iverson(f <= i)};
+      },
+      "mixed_comparisons", arg("i"), arg("f"));
+  generate_func(
       generator, functions, [](scalar_expr a, scalar_expr b) { return a + b; },
       "temporary_name_collision", arg("v01"), arg("x"));
   generate_func(
