@@ -729,6 +729,28 @@ class NumPyCodeGenerationTestBase(PythonCodeGenerationTestBase):
 
             return wrapped_func_capture_output_args
 
+    def test_wide_integer_power(self):
+        def power(x: wf.FloatScalar, n: wf.IntScalar):
+            return x**n
+
+        def wide_odd_power(x: wf.FloatScalar):
+            return x ** (2**53 + 1)
+
+        def float32_odd_power(x: wf.FloatScalar):
+            return x ** (2**24 + 1)
+
+        odd = 2**53 + 1
+        generated = self._generator(power)
+        self.assertEqual(-1.0, self._generator(wide_odd_power)(-1.0))
+        self.assertEqual(-1.0, self._generator(float32_odd_power)(-1.0))
+        for n in (odd, -odd, 2**63 - 1, -(2**63) + 1):
+            self.assertEqual(-1.0, generated(-1.0, n))
+        self.assertEqual(1.0, generated(-1.0, -(2**63)))
+        self.assertTrue(np.signbit(generated(-0.0, odd)))
+        with np.errstate(divide="ignore"):
+            self.assertEqual(-np.inf, generated(-0.0, -odd))
+        self.assertEqual(-0.125, generated(-2.0, -3))
+
     def test_temporary_names_match_free_symbols(self):
         def add(x: wf.FloatScalar):
             return x + sym.symbol("v01")

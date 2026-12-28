@@ -120,6 +120,12 @@ int main() {
       },
       "forward_nested_custom_type", arg("p"));
   generate_func(
+      generator, functions, [](scalar_expr x, ta::int_scalar_expr n) { return pow(x, n); },
+      "integer_power", arg("x"), arg("n"));
+  generate_func(
+      generator, functions, [](scalar_expr x) { return pow(x, 9007199254740993LL); },
+      "wide_odd_power", arg("x"));
+  generate_func(
       generator, functions, [](scalar_expr x) { return 7 * signum(x); }, "scaled_signum", arg("x"));
   generate_func(
       generator, functions, [](scalar_expr x) { return -signum(x); }, "negated_signum", arg("x"));
