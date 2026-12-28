@@ -369,6 +369,37 @@ const auto& get_four_element_permutations() {
   return permutations_4;
 }
 
+TEST(MatrixOperationsTest, TestFirstLUPivot) {
+  const auto first_pivot = [](const matrix_expr& A) -> scalar_expr {
+    const auto [P, L, U, Q] = factorize_full_piv_lu(A);
+    return U(0, 0);
+  };
+
+  // Exact panels retain the first nonzero entry, even when a later entry is larger.
+  ASSERT_IDENTICAL(1, first_pivot(make_matrix(2, 2, 0, 1, -4, 2)));
+  ASSERT_IDENTICAL(1_s / 3, first_pivot(make_matrix(2, 2, 1_s / 3, 2_s / 3, 3_s / 2, 1_s / 2)));
+
+  // A symbolic entry anywhere in the panel preserves the same row-major policy.
+  const scalar_expr x{"x"};
+  ASSERT_IDENTICAL(x, first_pivot(make_matrix(2, 2, 0.0, x, 3, 4)));
+  ASSERT_IDENTICAL(1, first_pivot(make_matrix(2, 2, 1, -5.0, 3, x)));
+
+  // In floating-point panels every numeric type can supply the largest magnitude.
+  ASSERT_IDENTICAL(-4.0, first_pivot(make_matrix(2, 2, 0.0, 2, -4.0, 3)));
+  ASSERT_IDENTICAL(-5, first_pivot(make_matrix(2, 2, 1, -5, 3_s / 2, 0.5)));
+  ASSERT_IDENTICAL(-7_s / 2, first_pivot(make_matrix(2, 2, 0.5, 3, 1, -7_s / 2)));
+  ASSERT_IDENTICAL(-2.0, first_pivot(make_matrix(2, 2, 1, -2.0, 2, 0)));
+}
+
+TEST(MatrixOperationsTest, TestFloatingZeroLUPanel) {
+  const auto A = make_matrix(2, 2, 0.0, 0.0, 0.0, 0.0);
+  const auto [P, L, U, Q] = factorize_full_piv_lu(A);
+  ASSERT_IDENTICAL(make_identity(2), P);
+  ASSERT_IDENTICAL(make_identity(2), L);
+  ASSERT_IDENTICAL(A, U);
+  ASSERT_IDENTICAL(make_identity(2), Q);
+}
+
 TEST(MatrixOperationsTest, TestFactorizeLU1) {
   const std::vector<std::array<int, 4>>& permutations_4 = get_four_element_permutations();
 
@@ -544,6 +575,12 @@ TEST(MatrixOperationsTest, TestDeterminant3x3) {
 
   auto M3 = make_matrix(3, 3, 4, -3, -3, 3, -3, 0, 4, 3, -1);
   ASSERT_IDENTICAL(-60, determinant(M3));
+}
+
+TEST(MatrixOperationsTest, TestDeterminantSmallPivot) {
+  // The determinant is epsilon - 2. Pivoting on epsilon loses both diagonal ones.
+  const auto m = make_matrix(4, 4, 1.0e-18, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1);
+  ASSERT_COMPLEX_NEAR(-2.0, determinant(m), 1.0e-15);
 }
 
 TEST(MatrixOperationsTest, TestDeterminant) {

@@ -3,6 +3,7 @@
 // For license information refer to accompanying LICENSE file.
 #include "wf/matrix_functions.h"
 
+#include <cmath>
 #include <numeric>  //  iota
 
 #include "wf/constants.h"
@@ -237,18 +238,66 @@ struct permutation_matrix {
 using dynamic_row_major_span =
     span<scalar_expr, value_pack<dynamic, dynamic>, value_pack<dynamic, constant<1>>>;
 
-inline std::optional<std::tuple<std::size_t, std::size_t>> find_pivot(
-    const dynamic_row_major_span& U) {
-  for (std::size_t p_row = 0; p_row < U.rows(); ++p_row) {
-    for (std::size_t p_col = 0; p_col < U.cols(); ++p_col) {
-      if (const scalar_expr& el = U(p_row, p_col); !is_zero(el)) {
-        // We can't really know for sure this isn't zero, since it is symbolic. But we can avoid
-        // things that are analytically zero.
-        return std::make_tuple(p_row, p_col);
+using pivot_position = std::tuple<std::size_t, std::size_t>;
+
+static std::optional<pivot_position> first_nonzero(const dynamic_row_major_span& U) {
+  for (std::size_t row = 0; row < U.rows(); ++row) {
+    for (std::size_t col = 0; col < U.cols(); ++col) {
+      const scalar_expr& el = U(row, col);
+      const auto* f = get_if<const float_constant>(el);
+      if (f ? !f->is_zero() : !is_zero(el)) {
+        return std::make_tuple(row, col);
       }
     }
   }
   return std::nullopt;
+}
+
+static bool use_magnitude_pivoting(const dynamic_row_major_span& U) {
+  bool has_float = false;
+  for (std::size_t row = 0; row < U.rows(); ++row) {
+    for (std::size_t col = 0; col < U.cols(); ++col) {
+      const scalar_expr& el = U(row, col);
+      if (el.is_type<float_constant>()) {
+        has_float = true;
+      } else if (!el.is_type<integer_constant, rational_constant>()) {
+        return false;
+      }
+    }
+  }
+  return has_float;
+}
+
+static double pivot_magnitude(const scalar_expr& el) {
+  if (const auto* f = get_if<const float_constant>(el)) {
+    return std::abs(f->value());
+  }
+  if (const auto* i = get_if<const integer_constant>(el)) {
+    return std::abs(static_cast<double>(i->value()));
+  }
+  return std::abs(static_cast<float_constant>(get<const rational_constant>(el)).value());
+}
+
+static std::optional<pivot_position> find_pivot(const dynamic_row_major_span& U) {
+  // Preserve row-major pivot order for exact and symbolic arithmetic.
+  const auto first = first_nonzero(U);
+  if (!first || !use_magnitude_pivoting(U)) {
+    return first;
+  }
+
+  // A real numeric panel containing floats benefits from full pivoting to limit roundoff.
+  auto largest = *first;
+  double max_magnitude = 0.0;
+  for (std::size_t row = 0; row < U.rows(); ++row) {
+    for (std::size_t col = 0; col < U.cols(); ++col) {
+      const double magnitude = pivot_magnitude(U(row, col));
+      if (magnitude > max_magnitude) {
+        max_magnitude = magnitude;
+        largest = {row, col};
+      }
+    }
+  }
+  return largest;
 }
 
 // Full-pivoting gaussian elimination.
