@@ -1019,19 +1019,17 @@ class JaxCodeGenerationTest(PythonCodeGenerationTestBase):
 
     EXPECTED_TYPE = np.float32  # Use F32 outputs with either JAX integer width.
 
-    @unittest.skipIf(sys.platform == "darwin", "jax.experimental x64 helpers unavailable on macOS")
     def test_large_integer_inputs(self):
-        with jax.experimental.enable_x64():
+        with jax.enable_x64():
             super().test_large_integer_inputs()
 
-    @unittest.skipIf(sys.platform == "darwin", "jax.experimental x64 helpers unavailable on macOS")
     def test_integer_inputs_without_x64(self):
         """The default JAX mode must still support integer casts without dtype warnings."""
 
         def positive(value: wf.IntScalar):
             return sym.iverson(value > 0)
 
-        with jax.experimental.disable_x64(), warnings.catch_warnings():
+        with jax.enable_x64(False), warnings.catch_warnings():
             warnings.simplefilter("error")
             func = self._generator(positive)
             self.assertEqual(1, func(np.int32(3)))

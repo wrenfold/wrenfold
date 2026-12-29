@@ -34,8 +34,8 @@ idna==3.10
     # via requests
 imagesize==1.4.1
     # via sphinx
-jax==0.6.2 ; python_full_version < '3.14'
-jaxlib==0.6.2 ; python_full_version < '3.14'
+jax==0.12.2 ; python_full_version >= '3.12' and python_full_version < '3.14'
+jaxlib==0.12.2 ; python_full_version >= '3.12' and python_full_version < '3.14'
     # via jax
 jinja2==3.1.6
     # via
@@ -53,7 +53,7 @@ mdit-py-plugins==0.4.2
     # via myst-parser
 mdurl==0.1.2
     # via markdown-it-py
-ml-dtypes==0.5.1 ; python_full_version < '3.14'
+ml-dtypes==0.7.0 ; python_full_version >= '3.12' and python_full_version < '3.14'
     # via
     #   jax
     #   jaxlib
@@ -69,20 +69,14 @@ nodejs-wheel-binaries==24.19.0
     # via basedpyright
 numba==0.63.1
 numpy==2.2.6 ; python_full_version < '3.11'
-    # via
-    #   jax
-    #   jaxlib
-    #   ml-dtypes
-    #   numba
-    #   scipy
+    # via numba
 numpy==2.3.0 ; python_full_version >= '3.11'
     # via
     #   jax
     #   jaxlib
     #   ml-dtypes
     #   numba
-    #   scipy
-opt-einsum==3.4.0 ; python_full_version < '3.14'
+opt-einsum==3.4.0 ; python_full_version >= '3.12' and python_full_version < '3.14'
     # via jax
 packaging==25.0
     # via sphinx
@@ -100,10 +94,6 @@ pyyaml==6.0.2
     #   pre-commit
 requests==2.32.4
     # via sphinx
-scipy==1.15.3 ; python_full_version < '3.14'
-    # via
-    #   jax
-    #   jaxlib
 snowballstemmer==3.0.1
     # via sphinx
 soupsieve==2.7
