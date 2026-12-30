@@ -435,6 +435,31 @@ TEST(FunctionsTest, TestAbs) {
   ASSERT_IDENTICAL(constants::undefined, abs(constants::undefined));
 }
 
+TEST(FunctionsTest, TestAbsNonnegative) {
+  const scalar_expr positive{"positive", number_set::real_positive};
+  const scalar_expr nonnegative{"nonnegative", number_set::real_non_negative};
+  const scalar_expr real{"real", number_set::real};
+
+  ASSERT_IDENTICAL(positive, abs(positive));
+  ASSERT_IDENTICAL(nonnegative, abs(nonnegative));
+  ASSERT_IDENTICAL(positive + nonnegative, abs(positive + nonnegative));
+  ASSERT_IDENTICAL(nonnegative * nonnegative, abs(nonnegative * nonnegative));
+  ASSERT_IDENTICAL(pow(real, 2), abs(pow(real, 2)));
+  ASSERT_IDENTICAL(exp(real), abs(exp(real)));
+}
+
+TEST(FunctionsTest, TestAbsUncertainSign) {
+  const scalar_expr unknown{"unknown", number_set::unknown};
+  const scalar_expr real{"real", number_set::real};
+  const scalar_expr complex{"complex", number_set::complex};
+  const scalar_expr positive{"positive", number_set::real_positive};
+
+  for (const scalar_expr& arg : {unknown, real, complex, -positive}) {
+    ASSERT_IDENTICAL(make_expr<built_in_function_invocation>(built_in_function::abs, arg),
+                     abs(arg));
+  }
+}
+
 TEST(FunctionsTest, TestSignum) {
   const auto [x, y] = make_symbols("x", "y");
 

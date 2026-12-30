@@ -8,6 +8,7 @@
 #include "wf/expression_visitor.h"
 #include "wf/integer_utils.h"
 #include "wf/matrix_expression.h"
+#include "wf/number_set.h"
 #include "wf/numerical_casts.h"
 #include "wf/utility_visitors.h"
 
@@ -518,8 +519,11 @@ scalar_expr abs(const scalar_expr& arg) {
   if (is_complex_infinity(arg) || is_undefined(arg)) {
     return constants::undefined;
   }
-  // TODO: Add simplifications for real inputs, like powers.
-  // TODO: Add simplifications for multiplications.
+  if (const number_set set = determine_numeric_set(arg);
+      set == number_set::real_positive || set == number_set::real_non_negative) {
+    return arg;
+  }
+  // TODO: Add simplifications for other real inputs and multiplications.
   return make_expr<built_in_function_invocation>(built_in_function::abs, arg);
 }
 
